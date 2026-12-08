@@ -87,6 +87,10 @@ details.more ul{margin:8px 0;padding-left:20px}details.more li{margin:6px 0}
 .chk ol{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:6px}.chk li{padding-left:22px;position:relative}
 .chk li::before{content:'';position:absolute;left:2px;top:.45em;width:10px;height:10px;border-radius:99px;background:var(--best)}.chk li.warn::before{background:var(--mist)}
 .hintc{border-left-color:#2f7fd1!important}
+.sw{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mut);cursor:pointer;min-height:32px;padding:0 2px}
+.sw input{appearance:none;width:36px;height:20px;min-height:0;border-radius:99px;background:#3a4741;position:relative;cursor:pointer;border:0;padding:0;flex:none;transition:background .15s}
+.sw input::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#dfe6e1;transition:transform .15s}
+.sw input:checked{background:var(--pri)}.sw input:checked::after{transform:translateX(16px)}
 /* moves */
 .moves{flex:0 0 auto;max-height:26%;min-height:80px;overflow:auto;display:grid;grid-template-columns:44px 1fr 1fr;align-content:start;background:#1c2521;border-top:1px solid var(--line)}
 .moves .n{padding:6px 8px;color:var(--mut);font-size:14px;text-align:right}
@@ -176,6 +180,7 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
   <div class="moves" id="moves" aria-label="Biên bản ván đấu"></div>
   <div class="pfoot">
    <div class="navrow"><button class="btn" id="bFirst" aria-label="Về đầu">«</button><button class="btn" id="bPrev" aria-label="Lùi">‹</button><button class="btn" id="bNext" aria-label="Tiến">›</button><button class="btn" id="bLast" aria-label="Đến cuối">»</button></div>
+   <label class="sw" id="coachSw"><input type="checkbox" id="cCoach2"><span>Gợi ý và chấm điểm từng nước</span></label>
    <div class="arow" id="playBar"><button class="btn pri" id="bNewOpen">Ván mới</button><button class="btn" id="bUndo">Đi lại</button><button class="btn" id="bHint">Gợi ý</button><button class="btn" id="bToRev">Phân tích</button></div>
    <div class="arow" id="revBar" hidden><button class="btn pri" id="bImpOpen">Nhập ván để phân tích</button></div>
   </div>
@@ -336,7 +341,7 @@ function baseGrade(R,k){
 function isSac(R,k){const m=R.moves[k];if(m.piece==='p'||m.piece==='k')return false;const A=pmap(new Chess(R.fens[k+1])),me=m.color;
  const at=attackers(A,m.to,opp(me));if(!at.length)return false;const def=attackers(A,m.to,me),minA=Math.min(...at.map(q=>VAL[A[q].type]));
  const lose=!def.length||minA<VAL[m.piece];return lose&&!(m.captured&&VAL[m.captured]>=VAL[m.piece])}
-function grade(R,k){
+function grade(R,k){if(R===S.play&&!S.coach)return null;
  const a=R.evals[k],b=R.evals[k+1];if(!a||!b)return null;const sig=k+'|'+a.cp+'|'+b.cp+'|'+a.best+'|'+R.fens[k+1];
  R._g=R._g||{};if(R._g[k]&&R._g[k].sig===sig)return R._g[k].g;
  const g=baseGrade(R,k);const m=R.moves[k];
@@ -456,7 +461,7 @@ function drawBoard(){
  if(!P){const badge=kk=>{const mv=R.moves[kk],gg=kk>=0&&grade(R,kk);if(!gg||gg.key==='lost'||!mv||!M[mv.to])return;const[x,y]=xy(mv.to),cx=Math.min(x+90,778),cy=Math.max(y+10,22);
   s+=`<g class="bdg"><circle cx="${cx}" cy="${cy}" r="21" fill="${LB[gg.key][1]}" stroke="#fff" stroke-width="3"/><text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${LB[gg.key][2].length>1?20:24}" font-weight="800" fill="#fff">${LB[gg.key][2]}</text></g>`};
   badge(R.view-1);if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
- if(S.chk&&!P&&S.mode==='play'&&canMove()){for(const x of hanging(M,c.turn())){const[x0,y0]=xy(x.s);s+=`<circle cx="${x0+50}" cy="${y0+50}" r="44" fill="none" stroke="#e2711d" stroke-width="6" stroke-dasharray="10 7"/>`}}
+ if(S.chk&&S.coach&&!P&&S.mode==='play'&&canMove()){for(const x of hanging(M,c.turn())){const[x0,y0]=xy(x.s);s+=`<circle cx="${x0+50}" cy="${y0+50}" r="44" fill="none" stroke="#e2711d" stroke-width="6" stroke-dasharray="10 7"/>`}}
  {const showT=(S.hint&&S.hint.fen===fen&&!P)?fen:(P&&S.line&&S.line.i===0&&S.tab==='best')?S.line.fen0:null,T=showT&&S.thr[showT];if(T)for(const[x1,x2]of T.arrows)s+=arrow(x1,x2,'rgba(209,51,46,.8)')}
  if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#1f9d6b');
  {const fe=P?P.fen:R.fens[R.view];if(!S.ann||S.ann.fen!==fe)S.ann={fen:fe,sq:{},ar:{}};for(const q in S.ann.sq){const[x,y]=xy(q);s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${ANC[S.ann.sq[q]]}" opacity=".8"/>`}
@@ -514,7 +519,7 @@ function coach0(){
  let k=R.view-1;if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[k].color!==S.player&&k>0)k--;
  const m=R.moves[k],g=grade(R,k),fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1];
  const num=moveNo(fb)+(m.color==='w'?'. ':'… ');
- if(!g){el.innerHTML=`<div class="vd"><div class="mv">${num}${esc(m.san)}</div></div><div class="bub">${S.mode==='play'&&!S.coach?'Bật huấn luyện viên (nút Ván mới) hoặc bấm Phân tích để xem nhận xét.':'Đang phân tích nước này…'}</div>`;return}
+ if(!g){el.innerHTML=`<div class="vd"><div class="mv">${num}${esc(m.san)}</div></div><div class="bub">${S.mode==='play'&&!S.coach?'Chế độ thi đấu: không chấm điểm, không gợi ý. Đánh xong bấm Phân tích để xem lại cả ván.':'Đang phân tích nước này…'}</div>`;return}
  const col=LB[g.key][1],bad=['inac','mist','blun'].includes(g.key),good=['best','brill','great'].includes(g.key);
  const nmC=c=>S.mode==='play'?(c===S.player?'Bạn':'Máy'):side(c),me=m.color,op=opp(me),OP=nmC(op),op1=S.mode==='play'?OP.toLowerCase():OP;
  const who=S.mode==='play'?(me===S.player?'Nước của bạn':'Nước của máy'):'Nước của '+side(me);
@@ -667,7 +672,7 @@ function drawChart(){
  h+=`<line x1="${X(R.view)}" x2="${X(R.view)}" y1="0" y2="${H}" stroke="#1f9d6b" stroke-width="2"/>`;s.innerHTML=h;
 }
 function refresh(){
- const R=cur();$('playBar').hidden=S.mode!=='play';$('revBar').hidden=S.mode!=='review';$('revTop').hidden=S.mode!=='review'||R.moves.length<1;$('summary').hidden=S.mode!=='review'||R.view!==0||S.tab==='chat';
+ const R=cur();$('playBar').hidden=$('coachSw').hidden=S.mode!=='play';$('bHint').hidden=!S.coach;$('revBar').hidden=S.mode!=='review';$('revTop').hidden=S.mode!=='review'||R.moves.length<1;$('summary').hidden=S.mode!=='review'||R.view!==0||S.tab==='chat';
  $('tPlay').setAttribute('aria-selected',S.mode==='play');$('tRev').setAttribute('aria-selected',S.mode==='review');
  drawBoard();players();evalBar();movesList();coach();statusLine();if(S.mode==='review')summary();
  $('bPrev').disabled=$('bFirst').disabled=R.view===0;$('bNext').disabled=$('bLast').disabled=R.view>=R.fens.length-1;
@@ -729,7 +734,8 @@ const anClose=()=>{analyze();if(!$('pgnErr').textContent&&$('dlgImp').open)$('dl
 $('bNewOpen').onclick=()=>$('dlgNew').showModal();$('bImpOpen').onclick=()=>$('dlgImp').showModal();$('bSet').onclick=()=>$('dlgSet').showModal();
 document.querySelectorAll('dialog').forEach(d=>{d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('click',e=>{if(e.target===d)d.close()})});
 $('chatBack').onclick=()=>{S.tab='exp';refresh()};
-$('cCoach').onchange=e=>{S.coach=e.target.checked;if(S.coach){const R=S.play;for(let i=0;i<R.fens.length;i++)ensureEval(R,i,11)}save();refresh()};
+$('cCoach2').onchange=e=>{$('cCoach').checked=e.target.checked;$('cCoach').onchange({target:e.target})};
+$('cCoach').onchange=e=>{S.coach=e.target.checked;$('cCoach2').checked=S.coach;S.hint=null;if(S.coach){const R=S.play;for(let i=0;i<R.fens.length;i++)ensureEval(R,i,11)}save();refresh()};
 $('sLevel').onchange=e=>{S.level=+e.target.value;save()};
 function pgnOf(R){const c=new Chess(R.start);for(const m of R.moves)c.move(m.san);if(R.names){c.header('White',R.names.w,'Black',R.names.b)}return c.pgn()}
 const chartObs=new ResizeObserver(drawChart);chartObs.observe($('chartSvg'));
@@ -835,7 +841,7 @@ try{const u=JSON.parse(localStorage.getItem('pcUser'));if(u){$('uName').value=u.
 /* ---------- boot ---------- */
 
 $('sLevel').innerHTML=LV.map((l,i)=>`<option value="${i}">${l[3]}</option>`).join('');
-load();sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
+load();sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('cCoach2').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
 refresh();engStart();
 function onReady(){const R=S.play;if(S.coach&&R.moves.length)for(let i=Math.max(0,R.fens.length-4);i<R.fens.length;i++)ensureEval(R,i,11);else if(S.coach)ensureEval(R,0,11);
  const V=S.review;for(let i=0;i<V.fens.length&&V.moves.length;i++)ensureEval(V,i,S.depth);refresh();progress();maybeEngine()}
