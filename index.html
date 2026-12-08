@@ -422,6 +422,12 @@ function mkAnim(m,fen,rev){if(!m||S.noAnim)return null;const list=[{from:m.from,
  const cap=m.captured&&!rev?{sq:m.flags.includes('e')?m.to[0]+m.from[1]:m.to,p:{color:opp(m.color),type:m.captured}}:null;
  return{fen,t0:performance.now(),list:L,cap,rev}}
 function xy(s){const[f,r]=fr(s);return S.flip?[(7-f)*100,r*100]:[f*100,(7-r)*100]}
+const ANC={r:'rgba(235,97,80,.85)',g:'rgba(70,170,90,.85)',b:'rgba(60,140,220,.85)',y:'rgba(240,190,40,.9)'};
+function annArrow(a,b,col){const[ax,ay]=xy(a).map(v=>v+50),[bx,by]=xy(b).map(v=>v+50),dx=Math.abs(bx-ax),dy=Math.abs(by-ay);
+ const seg=(x1,y1,x2,y2,st,head)=>{const ang=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1)-(head?8:-9);const p=(d,w)=>[x1+Math.cos(ang)*d-Math.sin(ang)*w,y1+Math.sin(ang)*d+Math.cos(ang)*w].map(v=>v.toFixed(1)).join(',');
+  return head?`<polygon points="${p(st,-9)} ${p(L-38,-9)} ${p(L-38,-24)} ${p(L,0)} ${p(L-38,24)} ${p(L-38,9)} ${p(st,9)}" fill="${col}"/>`:`<polygon points="${p(st,-9)} ${p(L,-9)} ${p(L,9)} ${p(st,9)}" fill="${col}"/>`};
+ if((dx===100&&dy===200)||(dx===200&&dy===100)){const cx=dy>dx?ax:bx,cy=dy>dx?by:ay;return`<g opacity=".85">${seg(ax,ay,cx,cy,14,false)}${seg(cx,cy,bx,by,9,true)}</g>`}
+ return`<g opacity=".85">${seg(ax,ay,bx,by,14,true)}</g>`}
 function arrow(a,b,col){const[x1,y1]=xy(a).map(v=>v+50),[x2,y2]=xy(b).map(v=>v+50);const ang=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1)-8;
  const p=(d,w)=>[x1+Math.cos(ang)*d-Math.sin(ang)*w,y1+Math.sin(ang)*d+Math.cos(ang)*w].map(v=>v.toFixed(1)).join(',');
  return`<polygon points="${p(14,-9)} ${p(L-38,-9)} ${p(L-38,-24)} ${p(L,0)} ${p(L-38,24)} ${p(L-38,9)} ${p(14,9)}" fill="${col}" opacity=".8"/>`}
@@ -453,6 +459,8 @@ function drawBoard(){
  if(S.chk&&!P&&S.mode==='play'&&canMove()){for(const x of hanging(M,c.turn())){const[x0,y0]=xy(x.s);s+=`<circle cx="${x0+50}" cy="${y0+50}" r="44" fill="none" stroke="#e2711d" stroke-width="6" stroke-dasharray="10 7"/>`}}
  {const showT=(S.hint&&S.hint.fen===fen&&!P)?fen:(P&&S.line&&S.line.i===0&&S.tab==='best')?S.line.fen0:null,T=showT&&S.thr[showT];if(T)for(const[x1,x2]of T.arrows)s+=arrow(x1,x2,'rgba(209,51,46,.8)')}
  if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#1f9d6b');
+ {const fe=P?P.fen:R.fens[R.view];if(!S.ann||S.ann.fen!==fe)S.ann={fen:fe,sq:{},ar:{}};for(const q in S.ann.sq){const[x,y]=xy(q);s+=`<rect x="${x}" y="${y}" width="100" height="100" fill="${ANC[S.ann.sq[q]]}" opacity=".8"/>`}
+  for(const k in S.ann.ar)s+=annArrow(k.slice(0,2),k.slice(2,4),ANC[S.ann.ar[k]])}
  s+=dragS;
  $('board').innerHTML=s;
  if(an&&$('board').animate){const opt={duration:ADUR,easing:'cubic-bezier(.22,.8,.32,1)'};
@@ -693,7 +701,12 @@ function tryMove(from,to){const m=legal(from,to);if(!m){S.sel=null;drawBoard();s
  if(m.flags.includes('p')){const P=$('promo');P.hidden=false;P.innerHTML=['q','r','n','b'].map(t=>`<button data-t="${t}" aria-label="${PN[t]}"><svg viewBox="0 0 45 45" width="80%" height="80%"><use href="#P${S.player}${t}"/></svg></button>`).join('');
   P.onclick=e=>{const b=e.target.closest('button');if(!b)return;P.hidden=true;push(S.play,{from,to,promotion:b.dataset.t})};return}
  push(S.play,{from,to});}
-svg.addEventListener('pointerdown',e=>{if(!canMove())return;const q=sqAt(e);if(!q)return;const c=new Chess(cur().fens.at(-1)),p=c.get(q);
+svg.addEventListener('contextmenu',e=>e.preventDefault());
+svg.addEventListener('pointerdown',e=>{if(e.button===2){const q=sqAt(e);if(q){S.rdrag={q,col:e.shiftKey?'g':e.ctrlKey||e.metaKey?'b':e.altKey?'y':'r'};svg.setPointerCapture(e.pointerId)}e.preventDefault();return}
+ if(e.button===0&&S.ann&&(Object.keys(S.ann.sq).length||Object.keys(S.ann.ar).length)){S.ann.sq={};S.ann.ar={};drawBoard()}});
+svg.addEventListener('pointerup',e=>{if(e.button!==2||!S.rdrag)return;const a=S.rdrag,b=sqAt(e);S.rdrag=null;if(!b||!S.ann)return;
+ const tog=(o,k)=>{if(o[k]===a.col)delete o[k];else o[k]=a.col};if(b===a.q)tog(S.ann.sq,b);else tog(S.ann.ar,a.q+b);drawBoard()});
+svg.addEventListener('pointerdown',e=>{if(e.button!==0||!canMove())return;const q=sqAt(e);if(!q)return;const c=new Chess(cur().fens.at(-1)),p=c.get(q);
  if(S.sel&&S.sel!==q&&legal(S.sel,q)){tryMove(S.sel,q);return}
  if(p&&p.color===S.player){S.sel=q;S.drag={sq:q};svg.setPointerCapture(e.pointerId);drawBoard()}else{S.sel=null;drawBoard()}});
 svg.addEventListener('pointermove',e=>{if(!S.drag)return;const el=document.getElementById('dragp');if(!el)return;const r=svg.getBoundingClientRect();
