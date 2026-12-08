@@ -32,7 +32,18 @@ h1{font-size:clamp(26px,3.4vw,38px);line-height:1.05;margin:0 0 4px;font-weight:
 .bcol{grid-area:board}.ctrl{grid-area:ctrl}.side{grid-area:side;position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 24px)}
 .side #coach{flex:1 1 auto;overflow:auto;min-height:220px;margin-bottom:12px}.side .moves{flex:0 0 auto;max-height:230px}
 @media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"board" "side" "ctrl"}.side{position:static;max-height:none}.side #coach{overflow:visible}}
-.tabs2{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:8px 0 10px}.tabs2 button{border:0;background:none;padding:10px 12px;font-weight:600;cursor:pointer;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px;min-height:44px}.tabs2 button.on{color:var(--ink);border-color:var(--felt2)}
+.side #coach.slim{flex:0 0 auto;min-height:0;padding:6px 18px}
+#chat{display:flex;flex-direction:column;flex:1 1 auto;min-height:300px;margin-bottom:12px;gap:8px}#chat[hidden]{display:none}
+.chd{display:flex;justify-content:space-between;align-items:center}.lnk{border:0;background:none;color:var(--mut);cursor:pointer;font-size:13px;text-decoration:underline;min-height:32px}
+#chatLog{flex:1 1 auto;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.msg{padding:10px 12px;border-radius:12px;white-space:pre-wrap;max-width:92%;font-size:15px}.msg.u{align-self:flex-end;background:var(--felt2);color:#fff}.msg.a{align-self:flex-start;background:var(--soft)}.msg.err{opacity:.75}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer;min-height:36px}
+#chatForm{display:flex;gap:8px;align-items:stretch}#chatForm textarea{min-height:48px;font-family:inherit;font-size:16px;flex:1}
+#chatCode{display:flex;gap:8px}#chatCode[hidden]{display:none}
+input{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px;font-size:16px;min-height:44px;font:inherit;color:inherit}
+h3.sub{font-size:15px;margin:18px 0 8px}
+#gList{display:grid;gap:6px;max-height:320px;overflow:auto;margin-bottom:8px}.gitem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 12px;cursor:pointer}.gitem:hover{border-color:var(--felt2)}.gitem span{font-size:13px;color:var(--mut)}
+.tabs2{display:flex;flex-wrap:wrap;gap:4px;border-bottom:2px solid var(--line);margin:8px 0 10px}.tabs2 button{border:0;background:none;padding:10px 12px;font-weight:600;cursor:pointer;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px;min-height:44px}.tabs2 button.on{color:var(--ink);border-color:var(--felt2)}
 .lsteps{display:grid;gap:4px;max-height:260px;overflow:auto}.lsteps button{display:flex;gap:10px;align-items:baseline;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:8px 10px;cursor:pointer;font-size:14px}.lsteps button b{white-space:nowrap;min-width:72px}.lsteps button.on{background:var(--hl);color:#14201b;border-color:transparent}
 ul.idea{margin:0;padding-left:20px}ul.idea li{margin:4px 0}.ic.big2{min-width:30px;height:30px;font-size:14px;margin:0}
 .ic{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 3px;border-radius:99px;color:#fff;font-style:normal;font-size:11px;font-weight:800;margin-right:6px;vertical-align:-3px}
@@ -135,6 +146,11 @@ footer{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 40px;color:var(--mut
     <button class="btn pri" id="bAnalyze">Phân tích</button><button class="btn" id="bSample">Ván mẫu</button>
    </div>
    <div id="pgnErr" class="err"></div>
+   <h3 class="sub">Hoặc lấy ván từ tài khoản của bạn</h3>
+   <div class="row"><label class="f" style="flex:0 1 150px">Trang<select id="sSrc"><option value="chesscom">chess.com</option><option value="lichess">lichess</option></select></label>
+    <label class="f">Tên tài khoản<input id="uName" autocomplete="off" spellcheck="false" placeholder="ví dụ: cuong123"></label>
+    <button class="btn pri" id="bFetch">Tải ván gần đây</button></div>
+   <div id="gList"></div>
    <div id="prog" hidden><div class="bar"><i id="progBar"></i></div><div class="muted" id="progTxt"></div></div>
    <div id="summary"></div>
    <div class="fig" id="chart" title="Bấm để đến nước đó"><svg id="chartSvg"></svg></div>
@@ -142,6 +158,13 @@ footer{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 40px;color:var(--mut
 </section>
  <section class="side">
   <div class="card" id="coach"></div>
+  <div class="card" id="chat" hidden>
+   <div class="chd"><b>Hỏi huấn luyện viên</b><button class="lnk" id="chatClear" type="button">Xoá đoạn chat</button></div>
+   <div id="chatLog" aria-live="polite"></div>
+   <div class="chips"><button type="button" data-q="Vì sao nước vừa đi tốt hay dở?">Vì sao nước này tốt hay dở?</button><button type="button" data-q="Giờ mình nên có kế hoạch gì?">Kế hoạch tiếp theo?</button><button type="button" data-q="Giải thích nước tốt nhất cho mình hiểu.">Giải thích nước tốt nhất</button></div>
+   <form id="chatForm"><textarea id="chatIn" rows="2" placeholder="Ví dụ: vì sao không nên ăn Tốt ở b5?"></textarea><button class="btn pri" id="chatSend">Gửi</button></form>
+   <div id="chatCode" hidden><input id="codeIn" placeholder="Mã truy cập"><button class="btn sm" id="codeSave" type="button">Lưu mã</button></div>
+  </div>
   <div class="moves" id="moves" aria-label="Biên bản ván đấu"></div>
  </section>
 </main>
@@ -307,7 +330,7 @@ function ensureEval(R,i,depth){
  think(R.fens[i],{depth}).then(r=>{delete S.pending[key];if(!r||gen!==S.gen||R.fens[i]!==key.slice(key.indexOf(':')+1))return;
   r.depth=depth;R.evals[i]=r;save();if(R===cur())refresh();progress()});
 }
-function cancelAll(){S.peek=null;S.line=null;S.tab='exp';stopAuto();S.gen++;S.pending={};engStop();S.thinking=false}
+function cancelAll(){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();S.gen++;S.pending={};engStop();S.thinking=false}
 
 /* ---------- play ---------- */
 function newGame(){
@@ -327,7 +350,7 @@ function maybeEngine(){
 }
 function push(R,mv){
  const c=new Chess(R.fens.at(-1));const m=c.move(mv);if(!m)return false;
- R.moves.push(m);R.fens.push(c.fen());moveSound(m,c.fen());S.anim={fen:c.fen(),from:m.from,to:m.to};R.view=R.fens.length-1;S.sel=null;S.hint=null;S.peek=null;S.line=null;S.tab='exp';stopAuto();
+ R.moves.push(m);R.fens.push(c.fen());moveSound(m,c.fen());S.anim={fen:c.fen(),from:m.from,to:m.to};R.view=R.fens.length-1;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();
  if(S.coach){ensureEval(R,R.fens.length-2,11);ensureEval(R,R.fens.length-1,11)}
  save();refresh();maybeEngine();return true;
 }
@@ -411,8 +434,11 @@ function movesList(){
 }
 function coach(){
  const R=cur(),el=$('coach');let html='',col='#8a9e86';
+ $('chat').hidden=S.tab!=='chat';el.classList.toggle('slim',S.tab==='chat');
+ if(S.tab==='chat'){el.style.borderLeftColor=col;el.innerHTML=`<div class="tabs2" style="margin:0"><button data-tab="exp">Giải thích</button><button class="on" data-tab="chat">Hỏi đáp</button></div>`;
+  el.querySelector('[data-tab=exp]').onclick=()=>{S.tab='exp';refresh()};return}
  if(R.view===0){html=S.mode==='play'?`<h2>Huấn luyện viên</h2><p>Bạn cầm quân <b>${side(S.player)}</b>. Kéo thả hoặc bấm vào quân rồi bấm ô đích để đi. Sau mỗi nước, mình sẽ chấm điểm và giải thích ý đồ của nước đó.</p>`:`<h2>Giải thích nước đi</h2><p>Chọn một nước trong biên bản (hoặc dùng phím →) để xem ý đồ của nó, nước tốt nhất và diễn biến trên bàn cờ.</p>`;
-  el.style.borderLeftColor=col;el.innerHTML=html;return}
+  html+=`<button class="btn sm" data-tab="chat">Hỏi huấn luyện viên</button>`;el.style.borderLeftColor=col;el.innerHTML=html;el.querySelector('[data-tab=chat]').onclick=()=>{S.tab='chat';refresh();$('chatIn').focus()};return}
  let k=R.view-1;if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[k].color!==S.player&&k>0)k--;
  const m=R.moves[k],g=grade(R,k),fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1];
  const num=moveNo(fb)+(m.color==='w'?'. ':'… ');
@@ -427,7 +453,7 @@ function coach(){
  if(g.key==='great')F.unshift('Trừng phạt ngay nước sai của đối thủ.');
  html+=`<div class="hd"><i class="ic big2" style="background:${col}">${LB[g.key][2]}</i><span class="mv">${num}${esc(m.san)}</span><span class="badge" style="background:${col}">${LB[g.key][0]}</span><span class="muted">${who}</span></div><p class="big">${HEAD[g.key]}</p>`;
  const tab=S.tab||'exp';
- html+=`<div class="tabs2"><button data-tab="exp" class="${tab==='exp'?'on':''}">Giải thích</button>${best?`<button data-tab="best" class="${tab==='best'?'on':''}">${['best','brill','great'].includes(g.key)?'Diễn biến tiếp':'Nước tốt nhất'}</button>`:''}${bad&&rr?`<button data-tab="punish" class="${tab==='punish'?'on':''}">Đối thủ trừng phạt</button>`:''}</div>`;
+ html+=`<div class="tabs2"><button data-tab="exp" class="${tab==='exp'?'on':''}">Giải thích</button>${best?`<button data-tab="best" class="${tab==='best'?'on':''}">${['best','brill','great'].includes(g.key)?'Diễn biến tiếp':'Nước tốt nhất'}</button>`:''}${bad&&rr?`<button data-tab="punish" class="${tab==='punish'?'on':''}">Đối thủ trừng phạt</button>`:''}<button data-tab="chat">Hỏi đáp</button></div>`;
  if(tab==='exp'&&g.key==='lost'){
   let wk=-1,wd=-1;for(let j=0;j<k;j++){if(R.moves[j].color!==me)continue;const gj=grade(R,j);if(gj&&['inac','mist','blun'].includes(gj.key)&&gj.drop>wd){wd=gj.drop;wk=j}}
   const isB=best===uciOf(m);
@@ -461,7 +487,7 @@ function coach(){
  el.style.borderLeftColor=col;el.innerHTML=html;if(keep){$('ai').textContent=keep;$('ai').style.display='block';$('ai').dataset.k=k}
  const on=el.querySelector('.lsteps .on');if(el.querySelector('.lsteps'))el.querySelector('.lsteps').scrollTop=st0;
  el.querySelectorAll('[data-tab]').forEach(bt=>bt.onclick=()=>{stopAuto();const t=bt.dataset.tab;S.tab=t;
-  if(t==='exp'){S.line=null;S.peek=null}
+  if(t==='exp'||t==='chat'){S.line=null;S.peek=null}
   else if(t==='best')startLine(fb,a.pv||[best],'#1f9d6b',`Nước tốt nhất: ${bSan}`);
   else startLine(fa,b.pv||[reply],'#d1332e',`Đối thủ trừng phạt bằng ${rr.m.san}`);refresh()});
  el.querySelectorAll('[data-goto]').forEach(bt=>bt.onclick=()=>go(+bt.dataset.goto));
@@ -509,7 +535,7 @@ function refresh(){
  $('bPrev').disabled=$('bFirst').disabled=R.view===0;$('bNext').disabled=$('bLast').disabled=R.view>=R.fens.length-1;
  $('bUndo').disabled=!S.play.moves.length;$('bToRev').disabled=!S.play.moves.length;
 }
-function go(v){S.peek=null;S.line=null;S.tab='exp';stopAuto();const R=cur();if(v===R.view+1&&R.moves[R.view]){S.anim={fen:R.fens[v],from:R.moves[R.view].from,to:R.moves[R.view].to};moveSound(R.moves[R.view],R.fens[v])}R.view=Math.max(0,Math.min(R.fens.length-1,v));S.sel=null;refresh()}
+function go(v){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();const R=cur();if(v===R.view+1&&R.moves[R.view]){S.anim={fen:R.fens[v],from:R.moves[R.view].from,to:R.moves[R.view].to};moveSound(R.moves[R.view],R.fens[v])}R.view=Math.max(0,Math.min(R.fens.length-1,v));S.sel=null;refresh()}
 
 /* ---------- Claude ---------- */
 let SAMPLE_FN=null;
@@ -584,7 +610,62 @@ document.addEventListener('pointerdown',()=>ac(),true);document.addEventListener
 $('bSnd').onclick=()=>{S.snd=!S.snd;sndBtn();save();if(S.snd)sound('move')};
 function sndBtn(){$('bSnd').textContent='Âm thanh: '+(S.snd?'bật':'tắt');$('bSnd').setAttribute('aria-pressed',S.snd)}
 
+/* ---------- chat ---------- */
+const CHAT_SYS=`Bạn là huấn luyện viên cờ vua thân thiện, trả lời bằng tiếng Việt cho người đang học cờ. Dựa vào dữ liệu thế cờ và phân tích của Stockfish được cung cấp, không bịa ra biến khác. Câu ngắn, dễ hiểu, dưới 150 từ trừ khi được hỏi chi tiết. Khi nhắc nước đi thì nói rõ quân nào (N Mã, B Tượng, R Xe, Q Hậu, K Vua). Không dùng tiêu đề, bảng hay markdown.`;
+S.chat=[];S.chatBusy=false;
+function ctxText(){const R=cur(),v=R.view,fen=R.fens[v],L=[];
+ L.push('Chế độ: '+(S.mode==='play'?`đang chơi với máy, người dùng cầm quân ${side(S.player)}`:'xem lại một ván đấu'));
+ const mt=[];R.moves.slice(0,v).forEach((m,i)=>{const f=R.fens[i];mt.push((m.color==='w'?moveNo(f)+'. ':(i===0?moveNo(f)+'… ':''))+m.san)});
+ L.push('Các nước đã đi: '+(mt.length?mt.slice(-80).join(' '):'chưa có'));
+ L.push(`Thế cờ đang xem trên bàn (FEN): ${fen}. Lượt đi: ${side(fen.split(' ')[1])}.`);
+ const e=R.evals[v];if(e&&!e.over)L.push(`Stockfish đánh giá thế cờ này: ${fmtEval(e)} (dương là Trắng hơn, 1.0 ≈ một Tốt). Nước tốt nhất bây giờ: ${sanOf(fen,e.best)}; biến: ${pvText(fen,e.pv||[],8)}.`);
+ if(v>0){const k=v-1,m=R.moves[k],g=grade(R,k),a=R.evals[k];L.push(`Nước vừa đi: ${moveNo(R.fens[k])}${m.color==='w'?'. ':'… '}${m.san} của ${side(m.color)}${g?`, máy chấm: ${LB[g.key][0]}`:''}.`);
+  if(a&&a.best)L.push(`Trước nước đó, nước tốt nhất là ${sanOf(R.fens[k],a.best)}; biến: ${pvText(R.fens[k],a.pv||[],8)}.`);
+  L.push('Nhận xét tự động về nước vừa đi: '+idea(R.fens[k],{from:m.from,to:m.to,promotion:m.promotion}).join(' '))}
+ return L.join('\n').slice(0,6000)}
+function chatRender(){const log=$('chatLog');log.innerHTML='';
+ if(!S.chat.length){const p=document.createElement('p');p.className='muted';p.textContent='Hỏi bất cứ điều gì về thế cờ đang hiện trên bàn cờ, ví dụ “Vì sao nước này tệ?” hay “Giờ mình nên có kế hoạch gì?”.';log.appendChild(p)}
+ for(const m of S.chat){const d=document.createElement('div');d.className='msg '+(m.role==='user'?'u':'a')+(m.err?' err':'');d.textContent=m.content;log.appendChild(d)}
+ if(S.chatBusy){const d=document.createElement('div');d.className='msg a muted';d.textContent='Đang suy nghĩ…';log.appendChild(d)}
+ log.scrollTop=log.scrollHeight;$('chatSend').disabled=S.chatBusy}
+async function chatAsk(q){q=(q||'').trim();if(!q||S.chatBusy)return;const ctx=ctxText();
+ const u={role:'user',content:q};S.chat.push(u);S.chatBusy=true;$('chatIn').value='';chatRender();
+ const hist=S.chat.filter(m=>!m.err).slice(-10).map(m=>({role:m.role,content:m.content}));let text='',err=false;
+ try{
+  if(SAMPLE_FN){const msgs=hist.map((m,i)=>i===hist.length-1?{role:'user',content:`${CHAT_SYS}\n\n<the_co>\n${ctx}\n</the_co>\n\nCâu hỏi: ${m.content}`}:m);
+   const r=await SAMPLE_FN(msgs,{modelTier:'default',cache:false});text=r.text}
+  else{let code='';try{code=localStorage.getItem('pcAccess')||''}catch(e){}
+   const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json','x-access-code':code},body:JSON.stringify({context:ctx,messages:hist})});
+   let j={};try{j=await r.json()}catch(e){}
+   if(r.status===401){$('chatCode').hidden=false;text='Trang này cần mã truy cập để dùng chat. Nhập mã bên dưới rồi hỏi lại nhé.';err=true}
+   else if(!r.ok){text=j.message||(r.status===404?'Chat chỉ chạy trên trang web prismachess.vercel.app.':'Không hỏi được lúc này, thử lại sau.');err=true}
+   else text=j.text}
+ }catch(e){err=true;text=e&&e.code==='not_granted'?'Bạn chưa cho phép trang này hỏi Claude.':e&&e.code==='rate_limited'?'Claude đang bận, thử lại sau ít phút nhé.':'Không kết nối được, thử lại sau.'}
+ if(err)u.err=true;S.chat.push({role:'assistant',content:text||'…',err});S.chatBusy=false;chatRender()}
+$('chatForm').addEventListener('submit',e=>{e.preventDefault();chatAsk($('chatIn').value)});
+$('chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chatAsk($('chatIn').value)}});
+document.querySelectorAll('#chat [data-q]').forEach(b=>b.onclick=()=>chatAsk(b.dataset.q));
+$('codeSave').onclick=()=>{try{localStorage.setItem('pcAccess',$('codeIn').value.trim())}catch(e){}$('chatCode').hidden=true;const last=[...S.chat].reverse().find(m=>m.role==='user');if(last){S.chat=S.chat.filter(m=>!m.err);chatAsk(last.content)}};
+$('chatClear').onclick=()=>{S.chat=[];chatRender()};
+chatRender();
+
+/* ---------- import games ---------- */
+async function fetchGames(){const user=$('uName').value.trim(),src=$('sSrc').value,box=$('gList');if(!user){box.textContent='Nhập tên tài khoản trước nhé.';return}
+ try{localStorage.setItem('pcUser',JSON.stringify({user,src}))}catch(e){}
+ box.innerHTML='<p class="muted">Đang tải danh sách ván…</p>';
+ try{const r=await fetch(`/api/games?src=${src}&user=${encodeURIComponent(user)}`);let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok||!j.games){box.innerHTML='';const p=document.createElement('p');p.className='err';p.textContent=j.error||(r.status===404?'Tính năng này chỉ chạy trên trang web prismachess.vercel.app.':'Không tải được, thử lại sau.');box.appendChild(p);return}
+  if(!j.games.length){box.innerHTML='<p class="muted">Tài khoản này chưa có ván nào gần đây.</p>';return}
+  box.innerHTML='';S.games=j.games;
+  j.games.forEach((g,i)=>{const b=document.createElement('button');b.className='gitem';const d=g.end?new Date(g.end).toLocaleDateString('vi-VN'):'';
+   const t1=document.createElement('b');t1.textContent=`${g.white} – ${g.black}`;const t2=document.createElement('span');t2.textContent=`${g.result} · ${g.kind} · ${d}`;b.append(t1,t2);
+   b.onclick=()=>{$('pgn').value=g.pgn;S.flip=g.black.toLowerCase()===user.toLowerCase();analyze();window.scrollTo({top:0,behavior:'smooth'})};box.appendChild(b)})
+ }catch(e){box.innerHTML='<p class="err">Tính năng này chỉ chạy trên trang web prismachess.vercel.app.</p>'}}
+$('bFetch').onclick=fetchGames;$('uName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();fetchGames()}});
+try{const u=JSON.parse(localStorage.getItem('pcUser'));if(u){$('uName').value=u.user;$('sSrc').value=u.src}}catch(e){}
+
 /* ---------- boot ---------- */
+
 $('sLevel').innerHTML=LV.map((l,i)=>`<option value="${i}">${l[3]}</option>`).join('');
 load();sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
 refresh();engStart();
