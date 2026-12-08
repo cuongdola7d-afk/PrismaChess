@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pr
 button,select,textarea,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid #6fd19a;outline-offset:2px}
 /* top bar */
-.top{height:var(--top);display:flex;align-items:center;gap:14px;padding:0 16px;background:#111714;border-bottom:1px solid #26302b}
+.top{position:sticky;top:0;z-index:20;height:var(--top);display:flex;align-items:center;gap:14px;padding:0 16px;background:#111714;border-bottom:1px solid #26302b}
 .brand{font-weight:800;font-size:17px;display:flex;align-items:center;gap:8px;white-space:nowrap}.brand svg{width:26px;height:26px}
 .tabs{display:flex;gap:4px;margin-left:8px}
 .tabs button{border:0;background:transparent;color:var(--mut);padding:8px 14px;border-radius:8px;font-weight:600;cursor:pointer;min-height:40px}
@@ -79,6 +79,14 @@ details.more ul{margin:8px 0;padding-left:20px}details.more li{margin:6px 0}
 .meters{display:grid;gap:8px;margin:10px 0}.mt{display:grid;grid-template-columns:44px minmax(60px,1fr) minmax(0,1.3fr);gap:10px;align-items:center;font-size:14px}.mt span{color:var(--mut)}
 .mbar{height:10px;border-radius:9px;background:#3a3a3a;overflow:hidden}.mbar i{display:block;height:100%;background:#f4f4f0}
 #ai{white-space:pre-wrap;background:var(--card2);border-radius:10px;padding:12px;display:none;font-size:15px}
+.hintbox{display:flex;flex-direction:column;gap:8px}.ht{font-size:15px;color:#7fd0a3}
+.lrn{display:grid;gap:8px}.lrn p{margin:0;background:var(--card2);border-radius:12px;padding:12px 14px 12px 40px;font-size:17px;line-height:1.45;position:relative}
+.lrn p::before{content:'';position:absolute;left:15px;top:19px;width:13px;height:13px;border-radius:99px;background:var(--best)}
+.lrn p.dz::before{background:var(--blun)}.lrn p.dz b{color:#ff8a80}.lrn p.ok b,.lrn p.sf b{color:#7fd0a3}.lrn p.muted{padding-left:14px}.lrn p.muted::before{display:none}
+.chk{background:#1b2420;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:15px}
+.chk ol{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:6px}.chk li{padding-left:22px;position:relative}
+.chk li::before{content:'';position:absolute;left:2px;top:.45em;width:10px;height:10px;border-radius:99px;background:var(--best)}.chk li.warn::before{background:var(--mist)}
+.hintc{border-left-color:#2f7fd1!important}
 /* moves */
 .moves{flex:0 0 auto;max-height:26%;min-height:80px;overflow:auto;display:grid;grid-template-columns:44px 1fr 1fr;align-content:start;background:#1c2521;border-top:1px solid var(--line)}
 .moves .n{padding:6px 8px;color:var(--mut);font-size:14px;text-align:right}
@@ -198,8 +206,9 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
  <p class="muted" style="margin:0 0 12px">Chọn tệp âm thanh trên máy bạn (move-self.mp3, capture.mp3, move-check.mp3…). Tệp chỉ lưu trong trình duyệt này.</p>
  <div class="row" style="margin:0"><label class="btn" for="sndFiles" style="display:inline-flex;align-items:center">Chọn tệp…</label><input type="file" id="sndFiles" accept="audio/*,.mp3,.wav,.ogg" multiple hidden><button class="btn" id="sndReset" hidden>Dùng âm thanh mặc định</button></div>
  <p class="muted" id="sndInfo" style="margin:10px 0 0"></p>
+ <p class="muted" style="margin:18px 0 0;font-size:12px">Máy cờ Stockfish 10 chạy ngay trong trình duyệt. Nhận xét được tạo tự động từ phân tích của máy nên đôi khi chưa đầy đủ. Ký hiệu: K Vua, Q Hậu, R Xe, B Tượng, N Mã. Bộ quân “cburnett” của Colin M. L. Burnett (GPL), Stockfish (GPL).</p>
 </dialog>
-<footer>Máy cờ Stockfish 10 chạy ngay trong trình duyệt. Nhận xét được tạo tự động từ phân tích của máy nên đôi khi chưa đầy đủ. Ký hiệu: K Vua, Q Hậu, R Xe, B Tượng, N Mã. Bộ quân “cburnett” của Colin M. L. Burnett (GPL), Stockfish (GPL).</footer>
+
 <script src="chess.js"></script>
 <script>
 {
@@ -342,14 +351,14 @@ function terminal(fen){const c=new Chess(fen);
  if(c.game_over())return{cp:0,over:1,pv:[],best:null};return null}
 
 /* ---------- state ---------- */
-const S={speed:1000,tab:'exp',line:null,auto:null,snd:true,mode:'play',flip:false,sel:null,drag:null,hint:null,thinking:false,
+const S={chk:true,speed:1000,tab:'exp',line:null,auto:null,snd:true,mode:'play',flip:false,sel:null,drag:null,hint:null,thinking:false,
  play:mk(START),review:mk(START),player:'w',level:3,coach:true,depth:12,pending:{},gen:0};
 function mk(start,moves=[],evals=[],names=null){const R={start,moves:[],fens:[start],evals,names,view:0};
  const c=new Chess(start);for(const x of moves){const m=c.move({from:x.from,to:x.to,promotion:x.promotion});if(!m)break;R.moves.push(m);R.fens.push(c.fen())}
  R.evals=evals.slice(0,R.fens.length);R.view=R.fens.length-1;return R}
 const cur=()=>S[S.mode];
 function save(){try{const p=r=>({start:r.start,moves:r.moves.map(m=>({from:m.from,to:m.to,promotion:m.promotion})),evals:r.evals,names:r.names});
- localStorage.setItem('chessCoach1',JSON.stringify({speed:S.speed,snd:S.snd,mode:S.mode,player:S.player,level:S.level,coach:S.coach,depth:S.depth,flip:S.flip,play:p(S.play),review:p(S.review),pgn:$('pgn').value}))}catch(e){}}
+ localStorage.setItem('chessCoach1',JSON.stringify({speed:S.speed,snd:S.snd,chk:S.chk,mode:S.mode,player:S.player,level:S.level,coach:S.coach,depth:S.depth,flip:S.flip,play:p(S.play),review:p(S.review),pgn:$('pgn').value}))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem('chessCoach1'));if(!d)return;
  Object.assign(S,{speed:d.speed||1000,snd:d.snd!==false,mode:d.mode,player:d.player,level:d.level,coach:d.coach,depth:d.depth||12,flip:!!d.flip});
  S.play=mk(d.play.start,d.play.moves,d.play.evals||[],d.play.names);S.review=mk(d.review.start,d.review.moves,d.review.evals||[],d.review.names);$('pgn').value=d.pgn||''}catch(e){}}
@@ -441,7 +450,9 @@ function drawBoard(){
  if(!P){const badge=kk=>{const mv=R.moves[kk],gg=kk>=0&&grade(R,kk);if(!gg||gg.key==='lost'||!mv||!M[mv.to])return;const[x,y]=xy(mv.to),cx=Math.min(x+90,778),cy=Math.max(y+10,22);
   s+=`<g class="bdg"><circle cx="${cx}" cy="${cy}" r="21" fill="${LB[gg.key][1]}" stroke="#fff" stroke-width="3"/><text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${LB[gg.key][2].length>1?20:24}" font-weight="800" fill="#fff">${LB[gg.key][2]}</text></g>`};
   badge(R.view-1);if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
- if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#2f7fd1');
+ if(S.chk&&!P&&S.mode==='play'&&canMove()){for(const x of hanging(M,c.turn())){const[x0,y0]=xy(x.s);s+=`<circle cx="${x0+50}" cy="${y0+50}" r="44" fill="none" stroke="#e2711d" stroke-width="6" stroke-dasharray="10 7"/>`}}
+ {const showT=(S.hint&&S.hint.fen===fen&&!P)?fen:(P&&S.line&&S.line.i===0&&S.tab==='best')?S.line.fen0:null,T=showT&&S.thr[showT];if(T)for(const[x1,x2]of T.arrows)s+=arrow(x1,x2,'rgba(209,51,46,.8)')}
+ if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#1f9d6b');
  s+=dragS;
  $('board').innerHTML=s;
  if(an&&$('board').animate){const opt={duration:ADUR,easing:'cubic-bezier(.22,.8,.32,1)'};
@@ -459,7 +470,7 @@ function statusLine(){
   if(o)return setStatus('<b>'+esc(o)+'</b> Bấm Phân tích để xem lại từng nước.');
   if(S.thinking)return setStatus('Máy đang suy nghĩ…');
   let t='<b>Đến lượt bạn</b> ('+side(S.player)+').';
-  if(S.hint&&S.hint.fen===fen)t='Gợi ý: <b>'+esc(S.hint.txt)+'</b> (mũi tên xanh)';return setStatus(t)}
+  if(S.hint&&S.hint.fen===fen)t='<b>Gợi ý:</b> xem khung bên phải (mũi tên xanh)';return setStatus(t)}
  setStatus(o&&R.view===R.fens.length-1?'<b>'+esc(o)+'</b>':R.moves.length?`Nước ${R.view}/${R.moves.length}`:'Chưa có ván nào.');
 }
 function evalBar(){
@@ -477,7 +488,7 @@ function movesList(){
  $('moves').innerHTML=h||'<div class="n"></div><div class="muted" style="padding:10px;grid-column:span 2">Chưa có nước đi nào.</div>';
  const on=$('moves').querySelector('.on'),bx=$('moves');if(on){const br=bx.getBoundingClientRect(),o=on.getBoundingClientRect();if(o.top<br.top)bx.scrollTop-=br.top-o.top;else if(o.bottom>br.bottom)bx.scrollTop+=o.bottom-br.bottom}
 }
-function coach(){coach0();const R=cur(),key=S.mode+R.view+S.tab;if(S._ck!==key){S._ck=key;$('pscroll').scrollTop=0}}
+function coach(){coach0();myTurnBox();const R=cur(),key=S.mode+R.view+S.tab;if(S._ck!==key){S._ck=key;$('pscroll').scrollTop=0}}
 function coach0(){
  const R=cur(),el=$('coach'),chat=S.tab==='chat';$('chat').hidden=!chat;$('pscroll').hidden=chat;if(chat)return;
  const wire=()=>{
@@ -530,7 +541,7 @@ function coach0(){
  }else{
   const L=S.line,steps=L?lineSteps(L):[],i=L?L.i:0;
   h=`<button class="back" data-tab="exp">‹ Quay lại</button><p class="lt">${tab==='punish'?'Đối thủ trừng phạt':good?'Diễn biến tiếp':'Nước tốt nhất: '+esc(bSan)}</p>`;
-  if(tab==='best'&&!good){const bf=idea(fb,{from:best.slice(0,2),to:best.slice(2,4),promotion:best[4]});if(bf[0])h+=`<div class="bub" style="border-left-color:var(--best)">${esc(bf[0])}</div>`}
+  if(tab==='best'&&!good){if(!(fb in S.thr))getThreat(fb).then(()=>{if(S.tab==='best')refresh()});h+=lessonCard(fb,best,S.thr[fb],a.pv,!(fb in S.thr))}
   h+=`<div class="lchips">${steps.map((st,j)=>`<button data-step="${j+1}" class="${i===j+1?'on':''}">${st.col==='w'||j===0?st.num+(st.col==='w'?'. ':'… '):''}${esc(st.san)}</button>`).join('')}</div>`;
   const cs=steps[i-1];h+=`<p class="lnow">${cs?`<b>${esc(nmC(cs.col))}</b>: ${esc(cs.desc||'cải thiện vị trí quân')}`:'<span class="muted">Bấm › để đi từng nước trên bàn cờ.</span>'}</p>`;
   h+=`<div class="lctl"><button class="btn sm" data-lstep="-1" aria-label="Lùi">‹</button><button class="btn sm pri" data-lstep="1" aria-label="Tiếp">›</button><button class="btn sm" data-lauto>${S.auto?'Dừng':'Tự chạy'}</button></div>`;
@@ -545,6 +556,67 @@ function coach0(){
  el.querySelectorAll('[data-lauto]').forEach(bt=>bt.onclick=()=>{if(S.auto){stopAuto();refresh();return}if(S.line.i>=lineSteps(S.line).length)S.line.i=0;S.auto=setInterval(()=>{if(!S.line||S.line.i>=lineSteps(S.line).length){stopAuto();refresh();return}lineGo(S.line.i+1)},1100);lineGo(S.line.i+1)});
  const ask=$('bAsk');if(ask)ask.onclick=()=>{$('ai').dataset.k=k;askClaude(R,k,g,F)};
 }
+/* ---------- learning helpers: plain-language danger + what to do ---------- */
+function nullFen(fen){const t=fen.split(' ');t[1]=t[1]==='w'?'b':'w';t[3]='-';const c=new Chess();return c.load(t.join(' '))&&!c.in_check()?c.fen():null}
+S.thr={};
+function getThreat(fen){if(fen in S.thr)return Promise.resolve(S.thr[fen]);const nf=nullFen(fen);if(!nf){S.thr[fen]=null;return Promise.resolve(null)}
+ if(S.thrP&&S.thrP.fen===fen)return S.thrP.p;
+ const p=think(nf,{depth:10}).then(r=>{S.thrP=null;if(!r)return null;const T=threatFrom(nf,r.pv&&r.pv.length?r.pv[0]:r.best);S.thr[fen]=T;return T});
+ S.thrP={fen,p};return p}
+function threatFrom(nf,u){if(!u)return null;const c=new Chess(nf),B0=pmap(c),m0=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});if(!m0)return null;
+ const A1=pmap(c),me=opp(m0.color),P=q=>({sq:q,type:A1[q].type,color:A1[q].color}),mover=P(m0.to),base={u,mover,arrows:[[m0.from,m0.to]]};
+ if(m0.san.includes('#'))return{...base,kind:'mate'};
+ if(m0.captured&&m0.captured!=='p'||m0.captured&&!attackers(A1,m0.to,me).length)return{...base,kind:'cap',target:{sq:m0.to,type:m0.captured,color:me},free:!attackers(B0,m0.to,me).length,attacker:{sq:m0.from,type:m0.piece,color:m0.color}};
+ const was=new Set(hanging(B0,me).map(x=>x.s)),h=hanging(A1,me).filter(x=>!was.has(x.s));
+ if(h.length){const x=h[0],at=attackers(A1,x.s,m0.color).sort((p,q)=>VAL[A1[p].type]-VAL[A1[q].type])[0],t={sq:x.s,type:x.p.type,color:me};
+  if(at===m0.to)return{...base,kind:'attack',target:t,free:x.free};
+  return{...base,kind:'two',target:t,attacker:P(at),free:x.free,arrows:[[m0.from,m0.to],[at,x.s]]}}
+ return null}
+const colW=c=>c==='w'?'trắng':'đen',cap1=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function L10(fen){const R=cur();const pl=S.mode==='play',me=new Chess(fen).turn(),you=pl&&me===S.player;
+ const k=R.fens.indexOf(fen),last=k>0?R.moves[k-1]:null,prevMine=k>1?R.moves[k-2]:null;
+ const OP=p=>`${PN[p.type]} ${colW(p.color)}`;
+ const MY=(q,t)=>{if(you){if(prevMine&&prevMine.to===q)return prevMine.captured?`con ${PN[t]} bạn vừa ăn được`:`${PN[t]} bạn vừa đi`;return`${PN[t]} của bạn`}return`${PN[t]} ${colW(me)}`};
+ return{you,me,OP,MY}}
+function dangerText(fen,T){if(!T)return'';const{OP,MY,you}=L10(fen);const tg=T.target&&MY(T.target.sq,T.target.type);
+ if(T.kind==='mate')return`${cap1(OP(T.mover))} có thể chiếu hết ${you?'bạn':'Vua'} ngay nước sau!`;
+ if(T.kind==='cap')return T.free?`${cap1(tg)} đang không có ai bảo vệ, ${OP(T.attacker)} sắp ăn nó.`:`${cap1(OP(T.attacker))} đang nhắm ăn ${tg}.`;
+ if(T.kind==='attack')return`${cap1(OP(T.mover))} sắp ${T.mover.type==='p'?'tiến lên':'đi tới'} tấn công ${tg}${T.free?', mà nó đang không có ai bảo vệ':''}.`;
+ return T.free?`${cap1(tg)} đang không có ai bảo vệ. Chỉ cần ${OP(T.mover)} nhích đi mở đường, ${OP(T.attacker)} sẽ ăn được nó.`
+  :`Chỉ cần ${OP(T.mover)} nhích đi mở đường, ${OP(T.attacker)} sẽ tấn công ${tg}.`}
+function doText(fen,u,T,pv){
+ const r=playUci(fen,u);if(!r)return'';const m=r.m,{OP,MY,me}=L10(fen),B=pmap(new Chess(fen)),A=pmap(r.c),N=PN[m.piece],op=opp(me);
+ const mat=(M,c)=>Object.values(M).reduce((s,p)=>s+(p.color===c&&p.type!=='k'?VAL[p.type]:0),0),ahead=mat(B,me)>mat(B,op);
+ if(m.san.includes('#'))return'Chiếu hết! Thắng ván ngay.';
+ if(m.captured){const C=OP({type:m.captured,color:op}),re=attackers(A,m.to,op).length;
+  if(!re)return`Ăn ${C} vì nó không có ai bảo vệ: lời quân mà không mất gì.`;
+  if(VAL[m.captured]>VAL[m.piece])return`Dùng ${N} ăn ${C}. ${cap1(C)} đáng giá hơn, nên dù bị ăn lại bạn vẫn lời.`;
+  if(VAL[m.captured]===VAL[m.piece])return`Đổi ${N} lấy ${C} ngang giá${ahead?': đang hơn quân thì đổi bớt quân sẽ dễ thắng hơn':''}.`;
+  return`Ăn ${C}, mở ra đòn tiếp theo mà máy đã tính trước.`}
+ if(T){const t=T.target;
+  if(t&&m.from===t.sq)return`Đưa ${N} tránh đi chỗ an toàn trước khi bị đuổi.`;
+  if(t&&attacks(A,m.to).includes(t.sq)&&!attackers(B,t.sq,me).length)return`Đưa ${N} sang bảo vệ ${MY(t.sq,t.type)}${ahead?', giữ phần hơn quân':''}.`;
+  const st=playUci(r.c.fen(),T.u);if(!st&&T.kind!=='two')return`Đưa ${N} chặn đường ${OP(T.mover)}, đòn của đối thủ không đi được nữa.`;}
+ const chk=m.san.includes('+'),tg=attacks(A,m.to).filter(q=>A[q]&&A[q].color===op&&A[q].type!=='k'&&(VAL[A[q].type]>VAL[m.piece]||!attackers(A,q,op).length));
+ if(m.piece!=='k'&&tg.length+(chk?1:0)>=2)return`${cap1(N)} tấn công cùng lúc ${(chk?['Vua']:[]).concat(tg.map(q=>OP(A[q]))).join(' và ')}: đối thủ chỉ cứu được một quân.`;
+ if(chk)return`Chiếu Vua để đối thủ phải lo chống đỡ, không kịp làm gì khác.`;
+ if(m.promotion)return`Đưa Tốt tới hàng cuối để phong thành ${PN[m.promotion]}.`;
+ if(m.piece!=='k'&&tg.length)return`${cap1(N)} tấn công ${OP(A[tg[0]])}${!attackers(A,tg[0],op).length?' đang không có ai bảo vệ':''}, buộc đối thủ phải lo chạy.`;
+ if(/[kq]/.test(m.flags))return'Nhập thành: đưa Vua vào góc an toàn và đưa Xe ra gần giữa bàn.';
+ const nd=attacks(A,m.to).find(q=>A[q]&&A[q].color===me&&A[q].type!=='k'&&A[q].type!==undefined&&!attackers(B,q,me).length&&attackers(A,q,op).length+1>0&&q!==m.to);
+ const no=moveNo(fen),back=me==='w'?'1':'8';
+ if(no<=12&&(m.piece==='n'||m.piece==='b')&&m.from[1]===back)return`Đưa ${N} ra trận: đầu ván nên ra Mã, Tượng sớm để chúng tham chiến.`;
+ if(no<=12&&m.piece==='p'&&['d4','e4','d5','e5'].includes(m.to))return'Đưa Tốt vào giữa bàn cờ để chiếm chỗ, mở đường cho các quân khác ra.';
+ if(nd)return`Đưa ${N} sang bảo vệ ${MY(nd,A[nd].type)}, vốn đang không có ai bảo vệ.`;
+ if(pv&&pv[0]===u&&pv[2]){const c=new Chess(fen);c.move({from:pv[0].slice(0,2),to:pv[0].slice(2,4),promotion:pv[0][4]});const m1=c.move({from:pv[1].slice(0,2),to:pv[1].slice(2,4),promotion:pv[1][4]});
+  const m2=m1&&c.move({from:pv[2].slice(0,2),to:pv[2].slice(2,4),promotion:pv[2][4]});if(m2&&m2.captured)return`Chuẩn bị đòn: nước sau ${PN[m2.piece]} có thể ăn ${OP({type:m2.captured,color:op})}.`}
+ return`Đưa ${N} tới chỗ hoạt động tốt hơn, chuẩn bị cho các nước sau.`}
+function lessonCard(fen,u,T,pv,pending){
+ const d=dangerText(fen,T),dt=doText(fen,u,T,pv);
+ return`<div class="lrn">${pending?'<p class="muted">Đang xem đối thủ định làm gì…</p>':d?`<p class="dz"><b>Nguy hiểm:</b> ${esc(d)}</p>`:`<p class="sf"><b>An toàn:</b> đối thủ chưa dọa gì.</p>`}<p class="ok"><b>Nên làm:</b> ${esc(dt)}${d&&!/^(Ăn |Dùng |Đổi |Chiếu)|tránh đi|sang bảo vệ|chặn đường/.test(dt)?' Máy tính thấy làm vậy có lợi hơn là lo chống đỡ ngay.':''}</p></div>`}
+function myTurnBox(){
+ const R=cur(),fen=R.fens[R.view];if(S.tab==='chat'||S.mode!=='play'||S.peek||!canMove()||!S.hint||S.hint.fen!==fen)return;
+ $('coach').insertAdjacentHTML('afterbegin',`<div class="hintbox"><b class="ht">Gợi ý cho bạn</b>${lessonCard(fen,S.hint.u,S.thr[fen],S.hint.pv,!(fen in S.thr))}</div>`)}
 function players(){
  const R=cur(),P=S.peek,fen=P?P.fen:R.fens[R.view],bot=S.flip?'b':'w',top=opp(bot);
  const nm=c=>S.mode==='play'?(c===S.player?'Bạn':'Máy · '+(LV[S.level][3].match(/~?[\d–]+/)||[''])[0]):((R.names&&R.names[c])||side(c));
@@ -637,7 +709,7 @@ $('tPlay').onclick=()=>{S.mode='play';save();refresh();maybeEngine()};
 $('tRev').onclick=()=>{S.mode='review';save();refresh();progress()};
 $('bNew').onclick=()=>{$('dlgNew').close();newGame()};$('bUndo').onclick=undo;
 $('bHint').onclick=()=>{const R=S.play,fen=R.fens.at(-1);if(!canMove())return;const e=R.evals[R.fens.length-1];
- const show=e=>{if(!e.best)return;const u=e.best,f=facts(fen,{from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});S.hint={fen,u,txt:sanOf(fen,u)};refresh()};
+ const show=e=>{if(!e.best)return;const u=e.best,H=S.hint={fen,u,pv:e.pv,txt:sanOf(fen,u)};refresh();getThreat(fen).then(()=>{if(S.hint===H)refresh()})};
  if(e)show(e);else{setStatus('Đang tìm gợi ý…');const gen=S.gen;think(fen,{depth:11}).then(r=>{if(r&&gen===S.gen){r.depth=11;R.evals[R.fens.length-1]=r;show(r)}})}};
 $('bToRev').onclick=()=>{const P=S.play;cancelAll();S.review=mk(P.start,P.moves,P.evals.slice(),P.names);S.review.view=0;$('pgn').value=pgnOf(P);S.mode='review';runReview()};
 const anClose=()=>{analyze();if(!$('pgnErr').textContent&&$('dlgImp').open)$('dlgImp').close()};$('bAnalyze').onclick=anClose;$('bSample').onclick=()=>{$('pgn').value=SAMPLE;anClose()};
@@ -752,7 +824,7 @@ try{const u=JSON.parse(localStorage.getItem('pcUser'));if(u){$('uName').value=u.
 $('sLevel').innerHTML=LV.map((l,i)=>`<option value="${i}">${l[3]}</option>`).join('');
 load();sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
 refresh();engStart();
-function onReady(){const R=S.play;if(S.coach&&R.moves.length)ensureEval(R,R.fens.length-1,11);else if(S.coach)ensureEval(R,0,11);
+function onReady(){const R=S.play;if(S.coach&&R.moves.length)for(let i=Math.max(0,R.fens.length-4);i<R.fens.length;i++)ensureEval(R,i,11);else if(S.coach)ensureEval(R,0,11);
  const V=S.review;for(let i=0;i<V.fens.length&&V.moves.length;i++)ensureEval(V,i,S.depth);refresh();progress();maybeEngine()}
 (function tc(n){if(window.claude&&window.claude.use)window.claude.use('sample').then(f=>{SAMPLE_FN=f;if(f)refresh()}).catch(()=>{});else if(n<20)setTimeout(()=>tc(n+1),500)})(0);
 }
