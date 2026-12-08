@@ -154,7 +154,7 @@ const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const PN={p:'Tốt',n:'Mã',b:'Tượng',r:'Xe',q:'Hậu',k:'Vua'},VAL={p:1,n:3,b:3,r:5,q:9,k:100};
 const GL={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const LV=[[0,1,50,'1 · Mới tập (Elo ~600–800)'],[2,2,100,'2 · Mới học (~800–1000)'],[4,4,200,'3 · Cơ bản (~1000–1200)'],[7,6,400,'4 · Trung bình (~1200–1500)'],[10,8,600,'5 · Khá (~1500–1800)'],[13,10,900,'6 · Mạnh (~1800–2100)'],[16,12,1500,'7 · Rất mạnh (~2100–2400)'],[20,16,2500,'8 · Tối đa (2500+)']];
-const LB={brill:['Xuất sắc','#1baca6','!!'],great:['Nước hay','#5c8bb0','!'],best:['Tốt nhất','#5f9e3b','★'],exc:['Rất tốt','#7fab3f','✓'],good:['Tốt','#8a9e86','✓'],inac:['Thiếu chính xác','#e0a91f','?!'],mist:['Sai lầm','#e57d1f','?'],blun:['Sai lầm nghiêm trọng','#d33a30','??']};
+const LB={lost:['Thế cờ đã thua','#8b8b8b','#'],brill:['Xuất sắc','#1baca6','!!'],great:['Nước hay','#5c8bb0','!'],best:['Tốt nhất','#5f9e3b','★'],exc:['Rất tốt','#7fab3f','✓'],good:['Tốt','#8a9e86','✓'],inac:['Thiếu chính xác','#e0a91f','?!'],mist:['Sai lầm','#e57d1f','?'],blun:['Sai lầm nghiêm trọng','#d33a30','??']};
 const ORDER=['brill','great','best','exc','good','inac','mist','blun'];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const FILES='abcdefgh',sqn=(f,r)=>FILES[f]+(r+1),fr=s=>[s.charCodeAt(0)-97,+s[1]-1];
@@ -279,7 +279,8 @@ function grade(R,k){
  const g=baseGrade(R,k);const m=R.moves[k];
  if(['best','exc'].includes(g.key)){const wa=wpFor(b,m.color),wb=wpFor(a,m.color);
   if(wb<95&&wa>=45&&isSac(R,k))g.key='brill';
-  else if(g.key==='best'&&k>0){const pg=baseGrade(R,k-1);if(pg&&['mist','blun'].includes(pg.key)&&wa-(100-wpFor(R.evals[k-1],R.moves[k-1].color))>-100)g.key='great'}}
+  else if(g.key==='best'&&k>0&&wa>=40){const pg=baseGrade(R,k-1);if(pg&&['mist','blun'].includes(pg.key)&&wa-(100-wpFor(R.evals[k-1],R.moves[k-1].color))>-100)g.key='great'}}
+ {const lo=e=>e.mate!=null&&(e.mate>0)!==(m.color==='w');if(lo(a)&&(lo(b)||(b.over&&b.cp!==0)))g.key='lost'}
  R._g[k]={sig,g};return g;
 }
 function terminal(fen){const c=new Chess(fen);
@@ -373,7 +374,7 @@ function drawBoard(){
  const ne=R.evals[R.view];
  if(P){if(P.arr[0])s+=arrow(P.arr[0].slice(0,2),P.arr[0].slice(2,4),P.arr[1])}
  else if(g&&pe&&['inac','mist','blun'].includes(g.key)&&ne&&ne.best&&(S.mode==='review'||lm.color===S.player))s+=arrow(ne.best.slice(0,2),ne.best.slice(2,4),'#d1332e');
- if(!P){const badge=kk=>{const mv=R.moves[kk],gg=kk>=0&&grade(R,kk);if(!gg||!mv||!M[mv.to])return;const[x,y]=xy(mv.to),cx=Math.min(x+90,778),cy=Math.max(y+10,22);
+ if(!P){const badge=kk=>{const mv=R.moves[kk],gg=kk>=0&&grade(R,kk);if(!gg||gg.key==='lost'||!mv||!M[mv.to])return;const[x,y]=xy(mv.to),cx=Math.min(x+90,778),cy=Math.max(y+10,22);
   s+=`<g class="bdg"><circle cx="${cx}" cy="${cy}" r="21" fill="${LB[gg.key][1]}" stroke="#fff" stroke-width="3"/><text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${LB[gg.key][2].length>1?20:24}" font-weight="800" fill="#fff">${LB[gg.key][2]}</text></g>`};
   badge(R.view-1);if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
  if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#2f7fd1');
@@ -401,7 +402,7 @@ function evalBar(){
 }
 function movesList(){
  const R=cur();let h='';const n0=moveNo(R.start),blackFirst=R.start.split(' ')[1]==='b';
- const cell=k=>{const m=R.moves[k];if(!m)return'<span></span>';const g=grade(R,k);const ic=g&&!['exc','good'].includes(g.key)?`<i class="ic" style="background:${LB[g.key][1]}">${LB[g.key][2]}</i>`:'';
+ const cell=k=>{const m=R.moves[k];if(!m)return'<span></span>';const g=grade(R,k);const ic=g&&!['exc','good','lost'].includes(g.key)?`<i class="ic" style="background:${LB[g.key][1]}">${LB[g.key][2]}</i>`:'';
   return`<button data-v="${k+1}" class="${R.view===k+1?'on':''}" title="${g?esc(LB[g.key][0]):''}">${ic}${esc(m.san)}</button>`};
  let k=0,num=n0;if(blackFirst){h+=`<div class="n">${num}.</div><span></span>${cell(0)}`;k=1;num++}
  for(;k<R.moves.length;k+=2,num++)h+=`<div class="n">${num}.</div>${cell(k)}${cell(k+1)}`;
@@ -419,7 +420,7 @@ function coach(){
  col=LB[g.key][1];const bad=['inac','mist','blun'].includes(g.key);
  const nmC=c=>S.mode==='play'?(c===S.player?'Bạn':'Máy'):side(c),me=m.color,op=opp(me),OP=nmC(op);
  const who=S.mode==='play'?(me===S.player?'Nước của bạn':'Nước của máy'):'Nước của '+side(me);
- const HEAD={brill:'Xuất sắc! Một nước thí quân táo bạo mà máy xác nhận là đúng.',great:'Nước hay! Bắt đúng sai lầm của đối thủ.',best:'Tuyệt vời! Đây chính là nước máy cũng chọn.',exc:'Nước đi rất tốt, gần như hoàn hảo.',good:'Nước đi tốt, không mất gì đáng kể.',inac:'Chưa phải nước hay nhất, nhưng chưa mất nhiều.',mist:'Sai lầm: nước này cho đối thủ cơ hội tốt.',blun:'Sai lầm lớn: nước này làm hỏng thế cờ.'};
+ const HEAD={lost:'Thế cờ lúc này đã thua: dù đi nước nào, đối thủ cũng chiếu hết được.',brill:'Xuất sắc! Một nước thí quân táo bạo mà máy xác nhận là đúng.',great:'Nước hay! Bắt đúng sai lầm của đối thủ.',best:'Tuyệt vời! Đây chính là nước máy cũng chọn.',exc:'Nước đi rất tốt, gần như hoàn hảo.',good:'Nước đi tốt, không mất gì đáng kể.',inac:'Chưa phải nước hay nhất, nhưng chưa mất nhiều.',mist:'Sai lầm: nước này cho đối thủ cơ hội tốt.',blun:'Sai lầm lớn: nước này làm hỏng thế cờ.'};
  const reply=b.best,best=a.best,rr=reply&&playUci(fa,reply),bSan=best?sanOf(fb,best):'';
  const F=idea(fb,{from:m.from,to:m.to,promotion:m.promotion},{hang:bad,plan:!bad,pv:b.pv});
  if(g.key==='brill')F.unshift(`Thí ${PN[m.piece]}: cố ý để ${PN[m.piece]} có thể bị ăn, đổi lại được thế tấn công mạnh hơn.`);
@@ -427,13 +428,19 @@ function coach(){
  html+=`<div class="hd"><i class="ic big2" style="background:${col}">${LB[g.key][2]}</i><span class="mv">${num}${esc(m.san)}</span><span class="badge" style="background:${col}">${LB[g.key][0]}</span><span class="muted">${who}</span></div><p class="big">${HEAD[g.key]}</p>`;
  const tab=S.tab||'exp';
  html+=`<div class="tabs2"><button data-tab="exp" class="${tab==='exp'?'on':''}">Giải thích</button>${best?`<button data-tab="best" class="${tab==='best'?'on':''}">${['best','brill','great'].includes(g.key)?'Diễn biến tiếp':'Nước tốt nhất'}</button>`:''}${bad&&rr?`<button data-tab="punish" class="${tab==='punish'?'on':''}">Đối thủ trừng phạt</button>`:''}</div>`;
- if(tab==='exp'){
+ if(tab==='exp'&&g.key==='lost'){
+  let wk=-1,wd=-1;for(let j=0;j<k;j++){if(R.moves[j].color!==me)continue;const gj=grade(R,j);if(gj&&['inac','mist','blun'].includes(gj.key)&&gj.drop>wd){wd=gj.drop;wk=j}}
+  const isB=best===uciOf(m);
+  html+=`<h3>Vì sao không chấm điểm nước này?</h3><p>Ngay trước nước này, ${S.mode==='play'?OP.toLowerCase():OP} đã có cách chiếu hết trong ${Math.abs(a.mate)} nước. Nên ở đây không có nước “đúng” để cứu ván: ${isB?'nước này là cách cầm cự lâu nhất, nhưng vẫn thua':'mọi nước đi đều dẫn tới bị chiếu hết'}.</p>`;
+  if(wk>=0){const wm=R.moves[wk],wg=grade(R,wk);html+=`<h3>Sai lầm thật sự ở đâu?</h3><p>Ván cờ hỏng từ nước <b>${moveNo(R.fens[wk])}${wm.color==='w'?'. ':'… '}${esc(wm.san)}</b> (${LB[wg.key][0].toLowerCase()}). Hãy xem lại nước đó để rút kinh nghiệm.</p><button class="btn sm pri" data-goto="${wk+1}">Xem nước ${esc(wm.san)}</button>`}
+  html+=`<h3>Nước này làm gì</h3><ul class="idea">${F.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ }else if(tab==='exp'){
   const words=e=>{if(e.over)return e.cp?nmC(e.cp>0?'w':'b')+' thắng':'Hòa';const w=e.cp>0?'w':'b',n=nmC(w),v=Math.abs(e.cp);
    if(e.mate!=null)return n+' có thể chiếu hết';return v<60?'Cân bằng':v<150?n+' nhỉnh hơn một chút':v<350?n+' đang hơn':v<700?n+' hơn rõ rệt':n+' gần như thắng'};
   const meter=(l,e)=>`<div class="mt"><span>${l}</span><div class="mbar"><i style="width:${wp(e.cp).toFixed(0)}%"></i></div><b>${esc(words(e))}</b></div>`;
   html+=`<h3>Ý đồ của nước đi</h3><ul class="idea">${F.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
   if(bad){let why='';const rS=rr?'<b>'+esc(rr.m.san)+'</b>':'';
-   if(b.mate!=null&&(b.mate>0)!==(me==='w'))why=`Sau nước này, ${OP.toLowerCase()} có thể chiếu hết trong ${Math.abs(b.mate)} nước, bắt đầu bằng ${rS}.`;
+   if(b.mate!=null&&(b.mate>0)!==(me==='w'))why=`Sau nước này, ${S.mode==='play'?OP.toLowerCase():OP} có thể chiếu hết trong ${Math.abs(b.mate)} nước, bắt đầu bằng ${rS}.`;
    else if(a.mate!=null&&(a.mate>0)===(me==='w'))why=`Bỏ lỡ cơ hội chiếu hết! Lẽ ra có thể chiếu hết trong ${Math.abs(a.mate)} nước, bắt đầu bằng <b>${esc(bSan)}</b>.`;
    else if(rr&&rr.m.captured){const free=!attackers(pmap(rr.c),rr.m.to,me).length;why=`${OP} sẽ ăn ${PN[rr.m.captured]} ở ${rr.m.to} bằng nước ${rS}${free?`, và ${me===S.player&&S.mode==='play'?'bạn':nmC(me)} không ăn lại được`:''}.`}
    else if(rr){const rf=replyFacts(fa,reply);if(rf)why=`${OP} sẽ đáp ${rS}: ${esc(rf)}.`}
@@ -457,6 +464,7 @@ function coach(){
   if(t==='exp'){S.line=null;S.peek=null}
   else if(t==='best')startLine(fb,a.pv||[best],'#1f9d6b',`Nước tốt nhất: ${bSan}`);
   else startLine(fa,b.pv||[reply],'#d1332e',`Đối thủ trừng phạt bằng ${rr.m.san}`);refresh()});
+ el.querySelectorAll('[data-goto]').forEach(bt=>bt.onclick=()=>go(+bt.dataset.goto));
  el.querySelectorAll('[data-step]').forEach(bt=>bt.onclick=()=>{stopAuto();lineGo(+bt.dataset.step)});
  el.querySelectorAll('[data-lstep]').forEach(bt=>bt.onclick=()=>{stopAuto();lineGo(S.line.i+ +bt.dataset.lstep)});
  el.querySelectorAll('[data-lauto]').forEach(bt=>bt.onclick=()=>{if(S.auto){stopAuto();refresh();return}if(S.line.i>=S.line.pv.length)S.line.i=0;S.auto=setInterval(()=>{if(!S.line||S.line.i>=lineSteps(S.line).length){stopAuto();refresh();return}lineGo(S.line.i+1)},1100);lineGo(S.line.i+1)});
