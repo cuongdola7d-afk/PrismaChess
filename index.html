@@ -155,7 +155,13 @@ footer{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 40px;color:var(--mut
    <div id="summary"></div>
    <div class="fig" id="chart" title="Bấm để đến nước đó"><svg id="chartSvg"></svg></div>
   </div>
-</section>
+  <div class="card" id="sndCard">
+   <h2>Âm thanh riêng</h2>
+   <p class="muted" style="margin:0 0 10px">Chọn các tệp âm thanh trên máy bạn (move-self.mp3, capture.mp3, move-check.mp3…) để thay cho âm thanh mặc định. Tệp chỉ lưu trong trình duyệt của bạn, không tải lên web.</p>
+   <div class="row" style="margin:0"><label class="btn" for="sndFiles" style="display:inline-flex;align-items:center">Chọn tệp âm thanh…</label><input type="file" id="sndFiles" accept="audio/*,.mp3,.wav,.ogg" multiple hidden><button class="btn" id="sndReset" hidden>Dùng âm thanh mặc định</button></div>
+   <p class="muted" id="sndInfo" style="margin:8px 0 0"></p>
+  </div>
+ </section>
  <section class="side">
   <div class="card" id="coach"></div>
   <div class="card" id="chat" hidden>
@@ -334,7 +340,7 @@ function cancelAll(){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopA
 
 /* ---------- play ---------- */
 function newGame(){
- cancelAll();S.player=$('sColor').value==='r'?(Math.random()<.5?'w':'b'):$('sColor').value;S.level=+$('sLevel').value;
+ cancelAll();sound('start');S.player=$('sColor').value==='r'?(Math.random()<.5?'w':'b'):$('sColor').value;S.level=+$('sLevel').value;
  S.play=mk(START);S.play.names={w:S.player==='w'?'Bạn':'Máy (mức '+(S.level+1)+')',b:S.player==='b'?'Bạn':'Máy (mức '+(S.level+1)+')'};
  S.flip=S.player==='b';S.sel=null;S.hint=null;if(S.coach)ensureEval(S.play,0,11);save();refresh();maybeEngine();
 }
@@ -558,7 +564,7 @@ const svg=$('board');
 function sqAt(e){const r=svg.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);
  if(x<0||x>7||y<0||y>7)return null;return S.flip?sqn(7-x,y):sqn(x,7-y)}
 function legal(from,to){return new Chess(cur().fens.at(-1)).moves({square:from,verbose:true}).find(m=>m.to===to)}
-function tryMove(from,to){const m=legal(from,to);if(!m){S.sel=null;drawBoard();return}
+function tryMove(from,to){const m=legal(from,to);if(!m){S.sel=null;drawBoard();sound('illegal');return}
  if(m.flags.includes('p')){const P=$('promo');P.hidden=false;P.innerHTML=['q','r','n','b'].map(t=>`<button data-t="${t}" aria-label="${PN[t]}"><svg viewBox="0 0 45 45" width="80%" height="80%"><use href="#P${S.player}${t}"/></svg></button>`).join('');
   P.onclick=e=>{const b=e.target.closest('button');if(!b)return;P.hidden=true;push(S.play,{from,to,promotion:b.dataset.t})};return}
  push(S.play,{from,to});}
@@ -598,6 +604,7 @@ function clackBuf(seed,bright){const a=AC,sr=a.sampleRate,n=Math.floor(sr*.16),b
 function knock(t,seed,vol,bright=1){const key=seed+'_'+bright;if(!BUF[key])BUF[key]=clackBuf(seed,bright);const src=AC.createBufferSource(),g=AC.createGain();src.buffer=BUF[key];g.gain.value=vol;src.connect(g);g.connect(AC.destination);src.start(t)}
 function tone(t,f,dur,vol){const a=AC,o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.02)}
 function sound(k){if(!S.snd)return;const a=ac();if(!a||a.state!=='running')return;const t=a.currentTime+.01;
+ if(playCustom(k)||(k==='moveOpp'&&playCustom('move')))return;if(k==='moveOpp')k='move';if(['start','illegal','notify'].includes(k))return;
  if(k==='move')knock(t,1,1);
  if(k==='capture'){knock(t,1.25,1.2,1.6);knock(t+.035,.9,.8)}
  if(k==='castle'){knock(t,1,.9);knock(t+.13,.95,.9)}
@@ -605,10 +612,28 @@ function sound(k){if(!S.snd)return;const a=ac();if(!a||a.state!=='running')retur
  if(k==='promote'){knock(t,1,.9);[784,1046,1318].forEach((f,i)=>tone(t+.04+i*.07,f,.2,.1))}
  if(k==='end')[523,659,784,1046].forEach((f,i)=>tone(t+i*.11,f,.7,.11))}
 function moveSound(m,fen){const c=new Chess(fen);if(c.game_over()){sound(m.captured?'capture':'move');setTimeout(()=>sound('end'),140);return}
- if(c.in_check())return sound('check');if(/[kq]/.test(m.flags))return sound('castle');if(m.promotion)return sound('promote');sound(m.captured?'capture':'move')}
+ if(c.in_check())return sound('check');if(/[kq]/.test(m.flags))return sound('castle');if(m.promotion)return sound('promote');sound(m.captured?'capture':(S.mode==='play'&&m.color!==S.player?'moveOpp':'move'))}
 document.addEventListener('pointerdown',()=>ac(),true);document.addEventListener('keydown',()=>ac(),true);
 $('bSnd').onclick=()=>{S.snd=!S.snd;sndBtn();save();if(S.snd)sound('move')};
 function sndBtn(){$('bSnd').textContent='Âm thanh: '+(S.snd?'bật':'tắt');$('bSnd').setAttribute('aria-pressed',S.snd)}
+
+/* ---------- custom sounds (stored only in this browser) ---------- */
+const SNDMAP={'move-self':'move','move-opponent':'moveOpp','capture':'capture','castle':'castle','move-check':'check','promote':'promote','game-end':'end','game-start':'start','illegal':'illegal','notify':'notify'};
+let CUST={},DEC={};
+function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('pcSounds',1);r.onupgradeneeded=()=>r.result.createObjectStore('snd');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+async function idbAll(){const db=await idb();return new Promise((res,rej)=>{const out={},tx=db.transaction('snd'),st=tx.objectStore('snd'),rq=st.openCursor();rq.onsuccess=()=>{const c=rq.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};rq.onerror=()=>rej(rq.error)})}
+async function idbPut(map){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('snd','readwrite'),st=tx.objectStore('snd');for(const k in map)st.put(map[k],k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+async function idbClear(){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('snd','readwrite');tx.objectStore('snd').clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+function sndInfo(msg){const n=Object.keys(CUST).length;$('sndInfo').textContent=msg||(n?`Đang dùng ${n} tệp âm thanh của bạn (chỉ lưu trong trình duyệt này).`:'Đang dùng âm thanh mặc định.');$('sndReset').hidden=!n}
+function playCustom(k){if(!CUST[k]||!AC)return false;const go=b=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()};
+ if(DEC[k])go(DEC[k]);else AC.decodeAudioData(CUST[k].slice(0)).then(b=>{DEC[k]=b;go(b)}).catch(()=>{delete CUST[k]});return true}
+$('sndFiles').onchange=async e=>{const files=[...e.target.files],got={},skip=[];
+ for(const f of files){const base=f.name.toLowerCase().replace(/\.[a-z0-9]+$/,'').replace(/^[0-9a-f]{6,}-/,'');const k=SNDMAP[base];if(k)got[k]=await f.arrayBuffer();else skip.push(f.name)}
+ e.target.value='';if(!Object.keys(got).length){sndInfo('Không nhận ra tệp nào. Tên tệp cần giống: move-self.mp3, move-opponent.mp3, capture.mp3, castle.mp3, move-check.mp3, promote.mp3, game-end.mp3, game-start.mp3, illegal.mp3.');return}
+ Object.assign(CUST,got);for(const k in got)delete DEC[k];try{await idbPut(got)}catch(err){}
+ sndInfo(`Đã nạp ${Object.keys(got).length} tệp${skip.length?` (bỏ qua: ${skip.join(', ')})`:''}. Âm thanh chỉ lưu trong trình duyệt này.`);sound('move')};
+$('sndReset').onclick=async()=>{CUST={};DEC={};try{await idbClear()}catch(e){}sndInfo()};
+idbAll().then(m=>{CUST=m;sndInfo()}).catch(()=>sndInfo());
 
 /* ---------- chat ---------- */
 const CHAT_SYS=`Bạn là huấn luyện viên cờ vua thân thiện, trả lời bằng tiếng Việt cho người đang học cờ. Dựa vào dữ liệu thế cờ và phân tích của Stockfish được cung cấp, không bịa ra biến khác. Câu ngắn, dễ hiểu, dưới 150 từ trừ khi được hỏi chi tiết. Khi nhắc nước đi thì nói rõ quân nào (N Mã, B Tượng, R Xe, Q Hậu, K Vua). Không dùng tiêu đề, bảng hay markdown.`;
