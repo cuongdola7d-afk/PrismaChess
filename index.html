@@ -356,7 +356,7 @@ function maybeEngine(){
 }
 function push(R,mv){
  const c=new Chess(R.fens.at(-1));const m=c.move(mv);if(!m)return false;
- R.moves.push(m);R.fens.push(c.fen());moveSound(m,c.fen());S.anim={fen:c.fen(),from:m.from,to:m.to};R.view=R.fens.length-1;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();
+ R.moves.push(m);R.fens.push(c.fen());moveSound(m,c.fen());S.anim=mkAnim(m,c.fen());S.noAnim=false;R.view=R.fens.length-1;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();
  if(S.coach){ensureEval(R,R.fens.length-2,11);ensureEval(R,R.fens.length-1,11)}
  save();refresh();maybeEngine();return true;
 }
@@ -381,6 +381,12 @@ function progress(){const R=S.review,n=R.fens.length,d=R.evals.filter(Boolean).l
  $('prog').hidden=n<2||d>=n;$('progBar').style.width=(d/n*100)+'%';$('progTxt').textContent=`Đang phân tích: ${d}/${n} thế cờ…`;if(S.mode==='review')summary()}
 
 /* ---------- rendering ---------- */
+const ADUR=190;
+function mkAnim(m,fen,rev){if(!m||S.noAnim)return null;const list=[{from:m.from,to:m.to}];
+ if(/[kq]/.test(m.flags)){const r=m.color==='w'?'1':'8',k=m.flags.includes('k');list.push({from:(k?'h':'a')+r,to:(k?'f':'d')+r})}
+ const L=rev?list.map(o=>({from:o.to,to:o.from})):list;
+ const cap=m.captured&&!rev?{sq:m.flags.includes('e')?m.to[0]+m.from[1]:m.to,p:{color:opp(m.color),type:m.captured}}:null;
+ return{fen,t0:performance.now(),list:L,cap,rev}}
 function xy(s){const[f,r]=fr(s);return S.flip?[(7-f)*100,r*100]:[f*100,(7-r)*100]}
 function arrow(a,b,col){const[x1,y1]=xy(a).map(v=>v+50),[x2,y2]=xy(b).map(v=>v+50);const ang=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1)-8;
  const p=(d,w)=>[x1+Math.cos(ang)*d-Math.sin(ang)*w,y1+Math.sin(ang)*d+Math.cos(ang)*w].map(v=>v.toFixed(1)).join(',');
@@ -395,10 +401,14 @@ function drawBoard(){
  for(let i=0;i<8;i++){const fl=S.flip?7-i:i,rk=S.flip?i+1:8-i,bq=sqn(fl,S.flip?7:0),lq=sqn(S.flip?7:0,rk-1);
   s+=`<text x="${i*100+94}" y="793" font-size="19" font-weight="700" text-anchor="end" fill="${lit(bq)?'var(--dk)':'var(--lt)'}">${FILES[fl]}</text><text x="5" y="${i*100+22}" font-size="19" font-weight="700" fill="${lit(lq)?'var(--dk)':'var(--lt)'}">${rk}</text>`}
  if(S.sel)for(const m of c.moves({square:S.sel,verbose:true})){const[x,y]=xy(m.to);s+=M[m.to]?`<circle cx="${x+50}" cy="${y+50}" r="43" fill="none" stroke="rgba(0,0,0,.14)" stroke-width="9"/>`:`<circle cx="${x+50}" cy="${y+50}" r="16" fill="rgba(0,0,0,.14)"/>`}
- const an=S.anim&&S.anim.fen===fen&&!P?S.anim:null;S.anim=null;
- for(const q in M){const[x,y]=xy(q),p=M[q];const dr=S.drag&&S.drag.sq===q;let st='';
-  if(an&&an.to===q){const[fx,fy]=xy(an.from);st=` class="anim" style="transform:translate(${fx-x}px,${fy-y}px)"`}
-  s+=`<use href="#P${p.color}${p.type}" ${dr?'id="dragp" ':''}x="${dr?x-5:x}" y="${dr?y-5:y}" width="${dr?110:100}" height="${dr?110:100}"${st}/>`}
+ let an=S.anim&&S.anim.fen===fen?S.anim:null;const el0=an?performance.now()-an.t0:0;if(an&&el0>=ADUR){an=null;S.anim=null}
+ if(an&&an.cap){const[x,y]=xy(an.cap.sq);s+=`<use class="capf" href="#P${an.cap.p.color}${an.cap.p.type}" x="${x}" y="${y}" width="100" height="100"/>`}
+ let dragS='';
+ for(const q in M){const[x,y]=xy(q),p=M[q];
+  if(S.drag&&S.drag.sq===q){dragS=`<use id="dragp" href="#P${p.color}${p.type}" x="${x}" y="${y}" width="100" height="100" style="transform:translate(${S.drag.dx||0}px,${S.drag.dy||0}px) scale(1.08);transform-origin:${x+50}px ${y+50}px"/>`;continue}
+  const mv=an&&an.list.find(o=>o.to===q);let st='';
+  if(mv){const[fx,fy]=xy(mv.from);st=` class="mvp" data-dx="${fx-x}" data-dy="${fy-y}"`}
+  s+=`<use href="#P${p.color}${p.type}" x="${x}" y="${y}" width="100" height="100"${st}/>`}
  const g=R.view>0?grade(R,R.view-1):null,pe=R.evals[R.view-1];
  const ne=R.evals[R.view];
  if(P){if(P.arr[0])s+=arrow(P.arr[0].slice(0,2),P.arr[0].slice(2,4),P.arr[1])}
@@ -407,8 +417,12 @@ function drawBoard(){
   s+=`<g class="bdg"><circle cx="${cx}" cy="${cy}" r="21" fill="${LB[gg.key][1]}" stroke="#fff" stroke-width="3"/><text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${LB[gg.key][2].length>1?20:24}" font-weight="800" fill="#fff">${LB[gg.key][2]}</text></g>`};
   badge(R.view-1);if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
  if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#2f7fd1');
+ s+=dragS;
  $('board').innerHTML=s;
- if(an){const el=$('board').querySelector('.anim');if(el)requestAnimationFrame(()=>requestAnimationFrame(()=>{el.style.transition='transform .17s ease-out';el.style.transform='translate(0px,0px)'}))}
+ if(an&&$('board').animate){const opt={duration:ADUR,easing:'cubic-bezier(.22,.8,.32,1)'};
+  $('board').querySelectorAll('.mvp').forEach(e=>{const a=e.animate([{transform:`translate(${e.dataset.dx}px,${e.dataset.dy}px)`},{transform:'translate(0px,0px)'}],opt);a.currentTime=el0});
+  const cf=$('board').querySelector('.capf');if(cf){const a=cf.animate([{opacity:an.rev?0:1},{opacity:an.rev?1:0}],{...opt,fill:'forwards'});a.currentTime=el0;if(an.rev)a.onfinish=()=>cf.remove()}}
+ else{const cf=$('board').querySelector('.capf');if(cf)cf.remove()}
 }
 function setStatus(t){$('status').innerHTML=t}
 function statusLine(){
@@ -507,7 +521,7 @@ function startLine(fen0,pv,col,title){S.line={fen0,pv,col,title,i:0};showLine()}
 function showLine(){const L=S.line;if(!L){S.peek=null;return}const c=new Chess(L.fen0);let last=null;const n=lineSteps(L).length;L.i=Math.max(0,Math.min(n,L.i));
  for(let j=0;j<L.i;j++){const u=L.pv[j];last=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]})}
  const nx=L.i<n?L.pv[L.i]:null;S.peek={id:'line',fen:c.fen(),last,arr:[nx,L.col],cap:L.title};return last}
-function lineGo(i){const L=S.line;if(!L)return;const prev=L.i;L.i=i;const last=showLine();if(L.i>prev&&last)moveSound(last,S.peek.fen);refresh()}
+function lineGo(i){const L=S.line;if(!L)return;const prev=L.i;L.i=i;const last=showLine();if(L.i>prev&&last){moveSound(last,S.peek.fen);S.anim=mkAnim(last,S.peek.fen)}refresh()}
 function stopAuto(){if(S.auto){clearInterval(S.auto);S.auto=null}}
 function replyFacts(fen,u){const r=playUci(fen,u);if(!r)return'';const m=r.m,A=pmap(r.c),out=[];
  if(m.captured)out.push(`${PN[m.piece]} ăn ${PN[m.captured]} ở ${m.to}`+(attackers(A,m.to,opp(m.color)).length?'':' mà không bị ăn lại'));
@@ -541,7 +555,8 @@ function refresh(){
  $('bPrev').disabled=$('bFirst').disabled=R.view===0;$('bNext').disabled=$('bLast').disabled=R.view>=R.fens.length-1;
  $('bUndo').disabled=!S.play.moves.length;$('bToRev').disabled=!S.play.moves.length;
 }
-function go(v){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();const R=cur();if(v===R.view+1&&R.moves[R.view]){S.anim={fen:R.fens[v],from:R.moves[R.view].from,to:R.moves[R.view].to};moveSound(R.moves[R.view],R.fens[v])}R.view=Math.max(0,Math.min(R.fens.length-1,v));S.sel=null;refresh()}
+function go(v){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();const R=cur();if(v===R.view-1&&R.moves[v])S.anim=mkAnim(R.moves[v],R.fens[v],true);
+ if(v===R.view+1&&R.moves[R.view]){S.anim=mkAnim(R.moves[R.view],R.fens[v]);moveSound(R.moves[R.view],R.fens[v])}R.view=Math.max(0,Math.min(R.fens.length-1,v));S.sel=null;refresh()}
 
 /* ---------- Claude ---------- */
 let SAMPLE_FN=null;
@@ -572,8 +587,9 @@ svg.addEventListener('pointerdown',e=>{if(!canMove())return;const q=sqAt(e);if(!
  if(S.sel&&S.sel!==q&&legal(S.sel,q)){tryMove(S.sel,q);return}
  if(p&&p.color===S.player){S.sel=q;S.drag={sq:q};svg.setPointerCapture(e.pointerId);drawBoard()}else{S.sel=null;drawBoard()}});
 svg.addEventListener('pointermove',e=>{if(!S.drag)return;const el=document.getElementById('dragp');if(!el)return;const r=svg.getBoundingClientRect();
- el.setAttribute('x',(e.clientX-r.left)/r.width*800-55);el.setAttribute('y',(e.clientY-r.top)/r.height*800-55);});
-svg.addEventListener('pointerup',e=>{if(!S.drag)return;const from=S.drag.sq;S.drag=null;const q=sqAt(e);if(q&&q!==from&&legal(from,q))tryMove(from,q);else drawBoard()});
+ const[x,y]=xy(S.drag.sq);S.drag.dx=(e.clientX-r.left)/r.width*800-50-x;S.drag.dy=(e.clientY-r.top)/r.height*800-50-y;
+ el.style.transform=`translate(${S.drag.dx}px,${S.drag.dy}px) scale(1.08)`;});
+svg.addEventListener('pointerup',e=>{if(!S.drag)return;const from=S.drag.sq,moved=Math.hypot(S.drag.dx||0,S.drag.dy||0)>20;S.drag=null;const q=sqAt(e);if(q&&q!==from&&legal(from,q)){S.noAnim=moved;tryMove(from,q);S.noAnim=false}else drawBoard()});
 svg.addEventListener('pointercancel',()=>{S.drag=null;drawBoard()});
 $('moves').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.v)};
 $('bFirst').onclick=()=>go(0);$('bPrev').onclick=()=>go(cur().view-1);$('bNext').onclick=()=>go(cur().view+1);$('bLast').onclick=()=>go(1e9);
