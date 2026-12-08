@@ -619,21 +619,22 @@ function sndBtn(){$('bSnd').textContent='Âm thanh: '+(S.snd?'bật':'tắt');$(
 
 /* ---------- custom sounds (stored only in this browser) ---------- */
 const SNDMAP={'move-self':'move','move-opponent':'moveOpp','capture':'capture','castle':'castle','move-check':'check','promote':'promote','game-end':'end','game-start':'start','illegal':'illegal','notify':'notify'};
-let CUST={},DEC={};
+let CUST={},DEC={},BUND={};
+async function loadBundled(){for(const name in SNDMAP){try{const r=await fetch('sounds/'+name+'.mp3');if(r.ok&&/audio|mpeg|octet/.test(r.headers.get('content-type')||''))BUND[SNDMAP[name]]=await r.arrayBuffer()}catch(e){}}sndInfo()}
 function idb(){return new Promise((res,rej)=>{try{const r=indexedDB.open('pcSounds',1);r.onupgradeneeded=()=>r.result.createObjectStore('snd');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
 async function idbAll(){const db=await idb();return new Promise((res,rej)=>{const out={},tx=db.transaction('snd'),st=tx.objectStore('snd'),rq=st.openCursor();rq.onsuccess=()=>{const c=rq.result;if(c){out[c.key]=c.value;c.continue()}else res(out)};rq.onerror=()=>rej(rq.error)})}
 async function idbPut(map){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('snd','readwrite'),st=tx.objectStore('snd');for(const k in map)st.put(map[k],k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
 async function idbClear(){const db=await idb();return new Promise((res,rej)=>{const tx=db.transaction('snd','readwrite');tx.objectStore('snd').clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
-function sndInfo(msg){const n=Object.keys(CUST).length;$('sndInfo').textContent=msg||(n?`Đang dùng ${n} tệp âm thanh của bạn (chỉ lưu trong trình duyệt này).`:'Đang dùng âm thanh mặc định.');$('sndReset').hidden=!n}
-function playCustom(k){if(!CUST[k]||!AC)return false;const go=b=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()};
- if(DEC[k])go(DEC[k]);else AC.decodeAudioData(CUST[k].slice(0)).then(b=>{DEC[k]=b;go(b)}).catch(()=>{delete CUST[k]});return true}
+function sndInfo(msg){const n=Object.keys(CUST).length;$('sndInfo').textContent=msg||(n?`Đang dùng ${n} tệp âm thanh của bạn (chỉ lưu trong trình duyệt này).`:Object.keys(BUND).length?'Đang dùng bộ âm thanh có sẵn của bạn.':'Đang dùng âm thanh mặc định.');$('sndReset').hidden=!n}
+function playCustom(k){const src=CUST[k]||BUND[k];if(!src||!AC)return false;const go=b=>{const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()};
+ if(DEC[k])go(DEC[k]);else AC.decodeAudioData(src.slice(0)).then(b=>{DEC[k]=b;go(b)}).catch(()=>{delete CUST[k]});return true}
 $('sndFiles').onchange=async e=>{const files=[...e.target.files],got={},skip=[];
  for(const f of files){const base=f.name.toLowerCase().replace(/\.[a-z0-9]+$/,'').replace(/^[0-9a-f]{6,}-/,'');const k=SNDMAP[base];if(k)got[k]=await f.arrayBuffer();else skip.push(f.name)}
  e.target.value='';if(!Object.keys(got).length){sndInfo('Không nhận ra tệp nào. Tên tệp cần giống: move-self.mp3, move-opponent.mp3, capture.mp3, castle.mp3, move-check.mp3, promote.mp3, game-end.mp3, game-start.mp3, illegal.mp3.');return}
  Object.assign(CUST,got);for(const k in got)delete DEC[k];try{await idbPut(got)}catch(err){}
  sndInfo(`Đã nạp ${Object.keys(got).length} tệp${skip.length?` (bỏ qua: ${skip.join(', ')})`:''}. Âm thanh chỉ lưu trong trình duyệt này.`);sound('move')};
 $('sndReset').onclick=async()=>{CUST={};DEC={};try{await idbClear()}catch(e){}sndInfo()};
-idbAll().then(m=>{CUST=m;sndInfo()}).catch(()=>sndInfo());
+idbAll().then(m=>{CUST=m;sndInfo()}).catch(()=>sndInfo());loadBundled();
 
 /* ---------- chat ---------- */
 const CHAT_SYS=`Bạn là huấn luyện viên cờ vua thân thiện, trả lời bằng tiếng Việt cho người đang học cờ. Dựa vào dữ liệu thế cờ và phân tích của Stockfish được cung cấp, không bịa ra biến khác. Câu ngắn, dễ hiểu, dưới 150 từ trừ khi được hỏi chi tiết. Khi nhắc nước đi thì nói rõ quân nào (N Mã, B Tượng, R Xe, Q Hậu, K Vua). Không dùng tiêu đề, bảng hay markdown.`;
