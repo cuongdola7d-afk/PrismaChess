@@ -32,8 +32,8 @@ button,select,textarea,input{font:inherit;color:inherit}
 .ib[aria-pressed=false]{opacity:.55}
 /* main layout */
 .wrap{display:flex;justify-content:center;align-items:flex-start;gap:20px;padding:12px 16px}
-.bcol{flex:none}
-.pl{height:var(--pl);display:flex;align-items:center;gap:10px;padding-left:34px;font-weight:600;font-size:15px}
+.bcol{flex:none;width:calc(var(--bs) + 34px)}
+.pl{height:var(--pl);overflow:hidden;white-space:nowrap;display:flex;align-items:center;gap:10px;padding-left:34px;font-weight:600;font-size:15px}
 .pl .av{width:26px;height:26px;border-radius:5px;flex:none;border:1px solid #0006}.pl .av.w{background:#f2f2ee}.pl .av.b{background:#3a3a3a}
 .pl .cap{display:flex;align-items:center;background:#4a5952;border-radius:6px;padding:1px 8px 1px 4px}.pl .cap svg{width:20px;height:20px;margin-right:-6px}.pl .cap em{font-style:normal;font-size:13px;color:var(--mut);margin-left:9px}
 .pl #status{margin-left:auto;font-weight:400;font-size:14px;color:var(--mut);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -306,7 +306,7 @@ function idea(fen,mv,o={}){
   if(m.piece==='q'&&no<=6&&!m.captured)f.push('Đưa Hậu ra quá sớm: Hậu dễ bị Mã, Tượng đối phương đuổi, mỗi lần chạy là mất một nhịp ra quân.');
   if(m.piece==='k'&&!/[kq]/.test(m.flags))f.push('Đi Vua khi chưa nhập thành: mất quyền nhập thành, Vua kẹt ở giữa dễ bị tấn công.')}
  if(m.piece==='n'&&'ah'.includes(m.to[0]))f.push('Mã ở mép bàn chỉ kiểm soát được ít ô, thường kém hơn Mã ở trung tâm.');
- if(o.plan&&o.pv&&o.pv[1]&&f.length<2){const r1=playUci(c.fen(),o.pv[0]);if(r1){const fol=playUci(r1.c.fen(),o.pv[1]);if(fol){const d=replyFacts(r1.c.fen(),o.pv[1]);f.push(`Kế hoạch tiếp theo: sau khi đối thủ đáp ${r1.m.san}, có thể đi ${fol.m.san}${d?' ('+d+')':''}.`)}}}
+ if(o.plan&&o.pv&&o.pv[1]&&f.length<2){const r1=playUci(c.fen(),o.pv[0]);if(r1){const fol=playUci(r1.c.fen(),o.pv[1]);if(fol){const d=replyFacts(r1.c.fen(),o.pv[1]);f.push(`Ý đồ: nếu đối thủ đi ${r1.m.san}, sẽ đáp lại ${fol.m.san}${d?' ('+d+')':''}.`)}}}
  if(o.hang){const h=hanging(A,me).filter(x=>x.s!==m.to||!m.captured);if(h.length){const x=h[0];f.push(`Chú ý: ${PN[x.p.type]} ở ${x.s} đang bị tấn công ${x.free?'mà không có quân bảo vệ':'bởi quân rẻ hơn'}.`)}}
  if(!f.length)f.push('Nước đi yên tĩnh: cải thiện vị trí quân và chờ thời cơ, chưa tạo đe dọa trực tiếp.');
  return f;
@@ -459,7 +459,7 @@ function statusLine(){
   if(o)return setStatus('<b>'+esc(o)+'</b> Bấm Phân tích để xem lại từng nước.');
   if(S.thinking)return setStatus('Máy đang suy nghĩ…');
   let t='<b>Đến lượt bạn</b> ('+side(S.player)+').';
-  if(S.hint&&S.hint.fen===fen)t+=' Gợi ý: '+esc(S.hint.txt);return setStatus(t)}
+  if(S.hint&&S.hint.fen===fen)t='Gợi ý: <b>'+esc(S.hint.txt)+'</b> (mũi tên xanh)';return setStatus(t)}
  setStatus(o&&R.view===R.fens.length-1?'<b>'+esc(o)+'</b>':R.moves.length?`Nước ${R.view}/${R.moves.length}`:'Chưa có ván nào.');
 }
 function evalBar(){
@@ -501,7 +501,7 @@ function coach0(){
  const who=S.mode==='play'?(me===S.player?'Nước của bạn':'Nước của máy'):'Nước của '+side(me);
  const HEAD={brill:'Một nước thí quân táo bạo, và nó đúng!',great:'Bắt đúng sai lầm của đối thủ.',best:'Đây chính là nước máy cũng chọn.',exc:'Nước đi rất tốt, gần như hoàn hảo.',good:'Nước đi ổn, không mất gì đáng kể.',inac:'Chưa phải nước hay nhất, nhưng chưa mất nhiều.',mist:'Nước này cho đối thủ cơ hội tốt.',blun:'Nước này làm hỏng thế cờ.'};
  const reply=b.best,best=a.best,rr=reply&&playUci(fa,reply),bSan=best?sanOf(fb,best):'';
- const F=idea(fb,{from:m.from,to:m.to,promotion:m.promotion},{hang:bad,plan:!bad,pv:b.pv});
+ const F=idea(fb,{from:m.from,to:m.to,promotion:m.promotion},{hang:bad,plan:!bad,pv:R.moves[k+1]&&b.pv&&uciOf(R.moves[k+1])!==b.pv[0]?null:b.pv});
  if(g.key==='brill')F.unshift(`Thí ${PN[m.piece]}: cố ý để ${PN[m.piece]} có thể bị ăn, đổi lại được thế tấn công mạnh hơn.`);
  const tab=S.tab||'exp';
  let h=`<div class="vd"><i class="ic" style="background:${col}">${LB[g.key][2]}</i><div><div class="mv">${num}${esc(m.san)}</div><div class="lb" style="color:${col}">${LB[g.key][0]}<span class="who">${who}</span></div></div></div>`;
@@ -637,7 +637,7 @@ $('tPlay').onclick=()=>{S.mode='play';save();refresh();maybeEngine()};
 $('tRev').onclick=()=>{S.mode='review';save();refresh();progress()};
 $('bNew').onclick=()=>{$('dlgNew').close();newGame()};$('bUndo').onclick=undo;
 $('bHint').onclick=()=>{const R=S.play,fen=R.fens.at(-1);if(!canMove())return;const e=R.evals[R.fens.length-1];
- const show=e=>{if(!e.best)return;const u=e.best,f=facts(fen,{from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});S.hint={fen,u,txt:'hãy cân nhắc '+sanOf(fen,u)+(f.length?'. '+f[0]:'.')};refresh()};
+ const show=e=>{if(!e.best)return;const u=e.best,f=facts(fen,{from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});S.hint={fen,u,txt:sanOf(fen,u)};refresh()};
  if(e)show(e);else{setStatus('Đang tìm gợi ý…');const gen=S.gen;think(fen,{depth:11}).then(r=>{if(r&&gen===S.gen){r.depth=11;R.evals[R.fens.length-1]=r;show(r)}})}};
 $('bToRev').onclick=()=>{const P=S.play;cancelAll();S.review=mk(P.start,P.moves,P.evals.slice(),P.names);S.review.view=0;$('pgn').value=pgnOf(P);S.mode='review';runReview()};
 const anClose=()=>{analyze();if(!$('pgnErr').textContent&&$('dlgImp').open)$('dlgImp').close()};$('bAnalyze').onclick=anClose;$('bSample').onclick=()=>{$('pgn').value=SAMPLE;anClose()};
