@@ -91,6 +91,7 @@ details.more ul{margin:8px 0;padding-left:20px}details.more li{margin:6px 0}
 .sw input{appearance:none;width:36px;height:20px;min-height:0;border-radius:99px;background:#3a4741;position:relative;cursor:pointer;border:0;padding:0;flex:none;transition:background .15s}
 .sw input::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:99px;background:#dfe6e1;transition:transform .15s}
 .sw input:checked{background:var(--pri)}.sw input:checked::after{transform:translateX(16px)}
+.exb{background:#2d3b52;color:#cfe0ff;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600}
 /* moves */
 .moves{flex:0 0 auto;max-height:26%;min-height:80px;overflow:auto;display:grid;grid-template-columns:44px 1fr 1fr;align-content:start;background:#1c2521;border-top:1px solid var(--line)}
 .moves .n{padding:6px 8px;color:var(--mut);font-size:14px;text-align:right}
@@ -182,6 +183,7 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
    <div class="navrow"><button class="btn" id="bFirst" aria-label="Về đầu">«</button><button class="btn" id="bPrev" aria-label="Lùi">‹</button><button class="btn" id="bNext" aria-label="Tiến">›</button><button class="btn" id="bLast" aria-label="Đến cuối">»</button></div>
    <label class="sw" id="coachSw"><input type="checkbox" id="cCoach2"><span>Gợi ý và chấm điểm từng nước</span></label>
    <div class="arow" id="playBar"><button class="btn pri" id="bNewOpen">Ván mới</button><button class="btn" id="bUndo">Đi lại</button><button class="btn" id="bHint">Gợi ý</button><button class="btn" id="bToRev">Phân tích</button></div>
+   <div class="arow" id="exBar" hidden><button class="btn pri" id="bExit">Quay về ván chính</button><button class="btn" id="bHint2">Gợi ý</button></div>
    <div class="arow" id="revBar" hidden><button class="btn pri" id="bImpOpen">Nhập ván để phân tích</button></div>
   </div>
  </aside>
@@ -361,7 +363,11 @@ const S={chk:true,speed:1000,tab:'exp',line:null,auto:null,snd:true,mode:'play',
 function mk(start,moves=[],evals=[],names=null){const R={start,moves:[],fens:[start],evals,names,view:0};
  const c=new Chess(start);for(const x of moves){const m=c.move({from:x.from,to:x.to,promotion:x.promotion});if(!m)break;R.moves.push(m);R.fens.push(c.fen())}
  R.evals=evals.slice(0,R.fens.length);R.view=R.fens.length-1;return R}
-const cur=()=>S[S.mode];
+const cur=()=>S.ex||S[S.mode];
+const pm=()=>S.mode==='play'&&!S.ex;
+function canTouch(){const R=cur(),fen=R.fens[R.view];if(!E.ready||S.peek||over(fen))return false;
+ if(pm()&&R.view===R.fens.length-1)return !S.thinking&&fen.split(' ')[1]===S.player;return true}
+function exitEx(){if(!S.ex)return;S.ex=null;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();refresh()}
 function save(){try{const p=r=>({start:r.start,moves:r.moves.map(m=>({from:m.from,to:m.to,promotion:m.promotion})),evals:r.evals,names:r.names});
  localStorage.setItem('chessCoach1',JSON.stringify({speed:S.speed,snd:S.snd,chk:S.chk,mode:S.mode,player:S.player,level:S.level,coach:S.coach,depth:S.depth,flip:S.flip,play:p(S.play),review:p(S.review),pgn:$('pgn').value}))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem('chessCoach1'));if(!d)return;
@@ -375,7 +381,7 @@ function ensureEval(R,i,depth){
  think(R.fens[i],{depth}).then(r=>{delete S.pending[key];if(!r||gen!==S.gen||R.fens[i]!==key.slice(key.indexOf(':')+1))return;
   r.depth=depth;R.evals[i]=r;save();if(R===cur())refresh();progress()});
 }
-function cancelAll(){S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();S.gen++;S.pending={};engStop();S.thinking=false}
+function cancelAll(){S.ex=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();S.gen++;S.pending={};engStop();S.thinking=false}
 
 /* ---------- play ---------- */
 function newGame(){
@@ -387,7 +393,7 @@ function over(fen){const c=new Chess(fen);
  if(c.in_checkmate())return`Chiếu hết! ${side(opp(c.turn()))} thắng.`;
  if(c.in_stalemate())return'Hòa: hết nước đi hợp lệ (pat).';if(c.in_threefold_repetition())return'Hòa: lặp lại thế cờ ba lần.';
  if(c.insufficient_material())return'Hòa: không đủ quân để chiếu hết.';if(c.in_draw())return'Hòa theo luật 50 nước.';return null}
-function maybeEngine(){
+function maybeEngine(){if(S.ex)return;
  const R=S.play,fen=R.fens.at(-1);if(S.mode!=='play'||over(fen)||fen.split(' ')[1]===S.player)return;
  const [skill,depth,time]=LV[S.level],gen=S.gen,t0=Date.now();S.thinking=true;refresh();
  think(fen,{skill,depth,time}).then(r=>{if(!r||gen!==S.gen)return;
@@ -396,7 +402,7 @@ function maybeEngine(){
 function push(R,mv){
  const c=new Chess(R.fens.at(-1));const m=c.move(mv);if(!m)return false;
  R.moves.push(m);R.fens.push(c.fen());moveSound(m,c.fen());S.anim=mkAnim(m,c.fen());S.noAnim=false;R.view=R.fens.length-1;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();
- if(S.coach){ensureEval(R,R.fens.length-2,11);ensureEval(R,R.fens.length-1,11)}
+ if(S.coach||R===S.ex){ensureEval(R,R.fens.length-2,11);ensureEval(R,R.fens.length-1,11)}
  save();refresh();maybeEngine();return true;
 }
 function undo(){
@@ -460,7 +466,7 @@ function drawBoard(){
  else if(g&&pe&&['inac','mist','blun'].includes(g.key)&&ne&&ne.best&&(S.mode==='review'||lm.color===S.player))s+=arrow(ne.best.slice(0,2),ne.best.slice(2,4),'#d1332e');
  if(!P){const badge=kk=>{const mv=R.moves[kk],gg=kk>=0&&grade(R,kk);if(!gg||gg.key==='lost'||!mv||!M[mv.to])return;const[x,y]=xy(mv.to),cx=Math.min(x+90,778),cy=Math.max(y+10,22);
   s+=`<g class="bdg"><circle cx="${cx}" cy="${cy}" r="21" fill="${LB[gg.key][1]}" stroke="#fff" stroke-width="3"/><text x="${cx}" y="${cy+1}" text-anchor="middle" dominant-baseline="central" font-size="${LB[gg.key][2].length>1?20:24}" font-weight="800" fill="#fff">${LB[gg.key][2]}</text></g>`};
-  badge(R.view-1);if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
+  badge(R.view-1);if(pm()&&R.view===R.fens.length-1&&R.moves[R.view-1]&&R.moves[R.view-1].color!==S.player)badge(R.view-2)}
  if(S.chk&&S.coach&&!P&&S.mode==='play'&&canMove()){for(const x of hanging(M,c.turn())){const[x0,y0]=xy(x.s);s+=`<circle cx="${x0+50}" cy="${y0+50}" r="44" fill="none" stroke="#e2711d" stroke-width="6" stroke-dasharray="10 7"/>`}}
  {const showT=(S.hint&&S.hint.fen===fen&&!P)?fen:(P&&S.line&&S.line.i===0&&S.tab==='best')?S.line.fen0:null,T=showT&&S.thr[showT];if(T)for(const[x1,x2]of T.arrows)s+=arrow(x1,x2,'rgba(209,51,46,.8)')}
  if(S.hint&&S.hint.fen===fen)s+=arrow(S.hint.u.slice(0,2),S.hint.u.slice(2,4),'#1f9d6b');
@@ -478,8 +484,9 @@ function statusLine(){
  const R=cur(),fen=R.fens[R.view],o=over(fen);
  if(!E.ready)return setStatus('Đang tải Stockfish…');
  if(S.peek)return setStatus('<b>Đang xem:</b> '+esc(S.peek.cap));
+ if(S.ex)return setStatus(S.hint&&S.hint.fen===R.fens[R.view]?'<b>Gợi ý:</b> xem khung bên phải':'<b>Đang thử biến:</b> đi quân cho cả hai bên');
  if(S.mode==='play'){
-  if(R.view<R.fens.length-1)return setStatus('Đang xem lại. Bấm » để về hiện tại.');
+  if(R.view<R.fens.length-1)return setStatus('Đang xem lại. Có thể đi thử quân hoặc bấm Gợi ý.');
   if(o)return setStatus('<b>'+esc(o)+'</b> Bấm Phân tích để xem lại từng nước.');
   if(S.thinking)return setStatus('Máy đang suy nghĩ…');
   let t='<b>Đến lượt bạn</b> ('+side(S.player)+').';
@@ -487,7 +494,7 @@ function statusLine(){
  setStatus(o&&R.view===R.fens.length-1?'<b>'+esc(o)+'</b>':R.moves.length?`Nước ${R.view}/${R.moves.length}`:'Chưa có ván nào.');
 }
 function evalBar(){
- const R=cur(),e=R.evals[R.view],show=S.mode==='review'||S.coach;$('evalbar').style.visibility=show?'visible':'hidden';
+ const R=cur(),e=R.evals[R.view],show=S.mode==='review'||S.coach||!!S.ex;$('evalbar').style.visibility=show?'visible':'hidden';
  const w=e?wp(e.cp):50;$('evalfill').style.height=(S.flip?100-w:w)+'%';
  const t=$('evaltxt');t.textContent=e?fmtEval(e).replace('+',''):'';t.className=(w>=50)!==S.flip?'':'top';
  if(S.flip){$('evalfill').style.background='#2b2b2b';$('evalbar').style.background='#f4f4f0'}else{$('evalfill').style.background='#f4f4f0';$('evalbar').style.background='#2b2b2b'}
@@ -501,7 +508,7 @@ function movesList(){
  $('moves').innerHTML=h||'<div class="n"></div><div class="muted" style="padding:10px;grid-column:span 2">Chưa có nước đi nào.</div>';
  const on=$('moves').querySelector('.on'),bx=$('moves');if(on){const br=bx.getBoundingClientRect(),o=on.getBoundingClientRect();if(o.top<br.top)bx.scrollTop-=br.top-o.top;else if(o.bottom>br.bottom)bx.scrollTop+=o.bottom-br.bottom}
 }
-function coach(){coach0();myTurnBox();const R=cur(),key=S.mode+R.view+S.tab;if(S._ck!==key){S._ck=key;$('pscroll').scrollTop=0}}
+function coach(){coach0();myTurnBox();if(S.ex&&S.tab!=='chat')$('coach').insertAdjacentHTML('afterbegin','<div class="exb">Đang thử biến. Ván chính không bị thay đổi.</div>');const R=cur(),key=S.mode+R.view+S.tab;if(S._ck!==key){S._ck=key;$('pscroll').scrollTop=0}}
 function coach0(){
  const R=cur(),el=$('coach'),chat=S.tab==='chat';$('chat').hidden=!chat;$('pscroll').hidden=chat;if(chat)return;
  const wire=()=>{
@@ -512,17 +519,17 @@ function coach0(){
   el.querySelectorAll('[data-sample]').forEach(bt=>bt.onclick=()=>{$('pgn').value=SAMPLE;analyze()});
   const d=el.querySelector('details.more');if(d)d.ontoggle=()=>{S.more=d.open}};
  if(R.view===0){let h;
-  if(S.mode==='play')h=`<div class="bub">Bạn cầm quân <b>${side(S.player)}</b>. Kéo hoặc bấm vào quân để đi, mình sẽ chấm từng nước.</div>`;
+  if(pm())h=`<div class="bub">Bạn cầm quân <b>${side(S.player)}</b>. Kéo hoặc bấm vào quân để đi, mình sẽ chấm từng nước.</div>`;
   else h=R.moves.length?`<div class="bub">Bấm › (hoặc phím →) để xem từng nước. Các nước có dấu cam, đỏ là chỗ nên học lại.</div>`
    :`<div class="bub">Nhập một ván đấu để xem lại từng nước.</div><div class="acts"><button class="chip pri" data-imp>Nhập ván</button><button class="chip" data-sample>Thử ván mẫu</button></div>`;
   h+=`<div class="acts"><button class="chip" data-tab="chat">Hỏi huấn luyện viên</button></div>`;el.innerHTML=h;wire();return}
- let k=R.view-1;if(S.mode==='play'&&R.view===R.fens.length-1&&R.moves[k].color!==S.player&&k>0)k--;
+ let k=R.view-1;if(pm()&&R.view===R.fens.length-1&&R.moves[k].color!==S.player&&k>0)k--;
  const m=R.moves[k],g=grade(R,k),fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1];
  const num=moveNo(fb)+(m.color==='w'?'. ':'… ');
- if(!g){el.innerHTML=`<div class="vd"><div class="mv">${num}${esc(m.san)}</div></div><div class="bub">${S.mode==='play'&&!S.coach?'Chế độ thi đấu: không chấm điểm, không gợi ý. Đánh xong bấm Phân tích để xem lại cả ván.':'Đang phân tích nước này…'}</div>`;return}
+ if(!g){el.innerHTML=`<div class="vd"><div class="mv">${num}${esc(m.san)}</div></div><div class="bub">${pm()&&!S.coach?'Chế độ thi đấu: không chấm điểm, không gợi ý. Đánh xong bấm Phân tích để xem lại cả ván.':'Đang phân tích nước này…'}</div>`;return}
  const col=LB[g.key][1],bad=['inac','mist','blun'].includes(g.key),good=['best','brill','great'].includes(g.key);
- const nmC=c=>S.mode==='play'?(c===S.player?'Bạn':'Máy'):side(c),me=m.color,op=opp(me),OP=nmC(op),op1=S.mode==='play'?OP.toLowerCase():OP;
- const who=S.mode==='play'?(me===S.player?'Nước của bạn':'Nước của máy'):'Nước của '+side(me);
+ const nmC=c=>pm()?(c===S.player?'Bạn':'Máy'):side(c),me=m.color,op=opp(me),OP=nmC(op),op1=pm()?OP.toLowerCase():OP;
+ const who=pm()?(me===S.player?'Nước của bạn':'Nước của máy'):'Nước của '+side(me);
  const HEAD={brill:'Một nước thí quân táo bạo, và nó đúng!',great:'Bắt đúng sai lầm của đối thủ.',best:'Đây chính là nước máy cũng chọn.',exc:'Nước đi rất tốt, gần như hoàn hảo.',good:'Nước đi ổn, không mất gì đáng kể.',inac:'Chưa phải nước hay nhất, nhưng chưa mất nhiều.',mist:'Nước này cho đối thủ cơ hội tốt.',blun:'Nước này làm hỏng thế cờ.'};
  const reply=b.best,best=a.best,rr=reply&&playUci(fa,reply),bSan=best?sanOf(fb,best):'';
  const F=idea(fb,{from:m.from,to:m.to,promotion:m.promotion},{hang:bad,plan:!bad,pv:R.moves[k+1]&&b.pv&&uciOf(R.moves[k+1])!==b.pv[0]?null:b.pv});
@@ -586,7 +593,7 @@ function threatFrom(nf,u){if(!u)return null;const c=new Chess(nf),B0=pmap(c),m0=
   return{...base,kind:'two',target:t,attacker:P(at),free:x.free,arrows:[[m0.from,m0.to],[at,x.s]]}}
  return null}
 const colW=c=>c==='w'?'trắng':'đen',cap1=s=>s.charAt(0).toUpperCase()+s.slice(1);
-function L10(fen){const R=cur();const pl=S.mode==='play',me=new Chess(fen).turn(),you=pl&&me===S.player;
+function L10(fen){const R=cur();const pl=pm(),me=new Chess(fen).turn(),you=pl&&me===S.player;
  const k=R.fens.indexOf(fen),last=k>0?R.moves[k-1]:null,prevMine=k>1?R.moves[k-2]:null;
  const OP=p=>`${PN[p.type]} ${colW(p.color)}`;
  const MY=(q,t)=>{if(you){if(prevMine&&prevMine.to===q)return prevMine.captured?`con ${PN[t]} bạn vừa ăn được`:`${PN[t]} bạn vừa đi`;return`${PN[t]} của bạn`}return`${PN[t]} ${colW(me)}`};
@@ -628,7 +635,7 @@ function lessonCard(fen,u,T,pv,pending){
  const d=dangerText(fen,T),dt=doText(fen,u,T,pv);
  return`<div class="lrn">${pending?'<p class="muted">Đang xem đối thủ định làm gì…</p>':d?`<p class="dz"><b>Nguy hiểm:</b> ${esc(d)}</p>`:`<p class="sf"><b>An toàn:</b> đối thủ chưa dọa gì.</p>`}<p class="ok"><b>Nên làm:</b> ${esc(dt)}${d&&!/^(Ăn |Dùng |Đổi |Chiếu)|tránh đi|sang bảo vệ|chặn đường/.test(dt)?' Máy tính thấy làm vậy có lợi hơn là lo chống đỡ ngay.':''}</p></div>`}
 function myTurnBox(){
- const R=cur(),fen=R.fens[R.view];if(S.tab==='chat'||S.mode!=='play'||S.peek||!canMove()||!S.hint||S.hint.fen!==fen)return;
+ const R=cur(),fen=R.fens[R.view];if(S.tab==='chat'||S.peek||!S.hint||S.hint.fen!==fen)return;
  $('coach').insertAdjacentHTML('afterbegin',`<div class="hintbox"><b class="ht">Gợi ý cho bạn</b>${lessonCard(fen,S.hint.u,S.thr[fen],S.hint.pv,!(fen in S.thr))}</div>`)}
 function players(){
  const R=cur(),P=S.peek,fen=P?P.fen:R.fens[R.view],bot=S.flip?'b':'w',top=opp(bot);
@@ -672,7 +679,7 @@ function drawChart(){
  h+=`<line x1="${X(R.view)}" x2="${X(R.view)}" y1="0" y2="${H}" stroke="#1f9d6b" stroke-width="2"/>`;s.innerHTML=h;
 }
 function refresh(){
- const R=cur();$('playBar').hidden=$('coachSw').hidden=S.mode!=='play';$('bHint').hidden=!S.coach;$('revBar').hidden=S.mode!=='review';$('revTop').hidden=S.mode!=='review'||R.moves.length<1;$('summary').hidden=S.mode!=='review'||R.view!==0||S.tab==='chat';
+ const R=cur();$('playBar').hidden=$('coachSw').hidden=S.mode!=='play'||!!S.ex;$('revBar').hidden=S.mode!=='review'||!!S.ex;$('exBar').hidden=!S.ex;$('bHint').hidden=!S.coach;$('revTop').hidden=S.mode!=='review'||R.moves.length<1;$('summary').hidden=S.mode!=='review'||R.view!==0||S.tab==='chat';
  $('tPlay').setAttribute('aria-selected',S.mode==='play');$('tRev').setAttribute('aria-selected',S.mode==='review');
  drawBoard();players();evalBar();movesList();coach();statusLine();if(S.mode==='review')summary();
  $('bPrev').disabled=$('bFirst').disabled=R.view===0;$('bNext').disabled=$('bLast').disabled=R.view>=R.fens.length-1;
@@ -701,19 +708,22 @@ Người đọc mới học cờ: hãy viết thật dễ hiểu, câu ngắn, t
 const svg=$('board');
 function sqAt(e){const r=svg.getBoundingClientRect();const x=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);
  if(x<0||x>7||y<0||y>7)return null;return S.flip?sqn(7-x,y):sqn(x,7-y)}
-function legal(from,to){return new Chess(cur().fens.at(-1)).moves({square:from,verbose:true}).find(m=>m.to===to)}
+function legal(from,to){const R=cur();return new Chess(R.fens[R.view]).moves({square:from,verbose:true}).find(m=>m.to===to)}
+function commit(mv){let R=cur();
+ if(!pm()||R.view<R.fens.length-1){if(!S.ex){const B=R;S.ex=mk(B.fens[B.view],[],[B.evals[B.view]].filter(Boolean),B.names);S.ex.base=S.mode}else{R.moves.length=R.view;R.fens.length=R.view+1;R.evals.length=Math.min(R.evals.length,R.view+1)}R=S.ex;S.tab='exp';S.hint=null}
+ push(R,mv)}
 function tryMove(from,to){const m=legal(from,to);if(!m){S.sel=null;drawBoard();sound('illegal');return}
- if(m.flags.includes('p')){const P=$('promo');P.hidden=false;P.innerHTML=['q','r','n','b'].map(t=>`<button data-t="${t}" aria-label="${PN[t]}"><svg viewBox="0 0 45 45" width="80%" height="80%"><use href="#P${S.player}${t}"/></svg></button>`).join('');
-  P.onclick=e=>{const b=e.target.closest('button');if(!b)return;P.hidden=true;push(S.play,{from,to,promotion:b.dataset.t})};return}
- push(S.play,{from,to});}
+ if(m.flags.includes('p')){const P=$('promo');P.hidden=false;P.innerHTML=['q','r','n','b'].map(t=>`<button data-t="${t}" aria-label="${PN[t]}"><svg viewBox="0 0 45 45" width="80%" height="80%"><use href="#P${m.color}${t}"/></svg></button>`).join('');
+  P.onclick=e=>{const b=e.target.closest('button');if(!b)return;P.hidden=true;commit({from,to,promotion:b.dataset.t})};return}
+ commit({from,to});}
 svg.addEventListener('contextmenu',e=>e.preventDefault());
 svg.addEventListener('pointerdown',e=>{if(e.button===2){const q=sqAt(e);if(q){S.rdrag={q,col:e.shiftKey?'g':e.ctrlKey||e.metaKey?'b':e.altKey?'y':'r'};svg.setPointerCapture(e.pointerId)}e.preventDefault();return}
  if(e.button===0&&S.ann&&(Object.keys(S.ann.sq).length||Object.keys(S.ann.ar).length)){S.ann.sq={};S.ann.ar={};drawBoard()}});
 svg.addEventListener('pointerup',e=>{if(e.button!==2||!S.rdrag)return;const a=S.rdrag,b=sqAt(e);S.rdrag=null;if(!b||!S.ann)return;
  const tog=(o,k)=>{if(o[k]===a.col)delete o[k];else o[k]=a.col};if(b===a.q)tog(S.ann.sq,b);else tog(S.ann.ar,a.q+b);drawBoard()});
-svg.addEventListener('pointerdown',e=>{if(e.button!==0||!canMove())return;const q=sqAt(e);if(!q)return;const c=new Chess(cur().fens.at(-1)),p=c.get(q);
+svg.addEventListener('pointerdown',e=>{if(e.button!==0||!canTouch())return;const q=sqAt(e);if(!q)return;const R=cur(),c=new Chess(R.fens[R.view]),p=c.get(q);
  if(S.sel&&S.sel!==q&&legal(S.sel,q)){tryMove(S.sel,q);return}
- if(p&&p.color===S.player){S.sel=q;S.drag={sq:q};svg.setPointerCapture(e.pointerId);drawBoard()}else{S.sel=null;drawBoard()}});
+ if(p&&p.color===c.turn()){S.sel=q;S.drag={sq:q};svg.setPointerCapture(e.pointerId);drawBoard()}else{S.sel=null;drawBoard()}});
 svg.addEventListener('pointermove',e=>{if(!S.drag)return;const el=document.getElementById('dragp');if(!el)return;const r=svg.getBoundingClientRect();
  const[x,y]=xy(S.drag.sq);S.drag.dx=(e.clientX-r.left)/r.width*800-50-x;S.drag.dy=(e.clientY-r.top)/r.height*800-50-y;
  el.style.transform=`translate(${S.drag.dx}px,${S.drag.dy}px) scale(1.08)`;});
@@ -723,12 +733,13 @@ $('moves').onclick=e=>{const b=e.target.closest('button');if(b)go(+b.dataset.v)}
 $('bFirst').onclick=()=>go(0);$('bPrev').onclick=()=>go(cur().view-1);$('bNext').onclick=()=>go(cur().view+1);$('bLast').onclick=()=>go(1e9);
 $('bFlip').onclick=()=>{S.flip=!S.flip;save();refresh()};
 document.addEventListener('keydown',e=>{if(/TEXTAREA|SELECT|INPUT/.test(e.target.tagName))return;if(e.key==='ArrowLeft'){go(cur().view-1);e.preventDefault()}if(e.key==='ArrowRight'){go(cur().view+1);e.preventDefault()}});
-$('tPlay').onclick=()=>{S.mode='play';save();refresh();maybeEngine()};
-$('tRev').onclick=()=>{S.mode='review';save();refresh();progress()};
+$('tPlay').onclick=()=>{S.ex=null;S.mode='play';save();refresh();maybeEngine()};
+$('tRev').onclick=()=>{S.ex=null;S.mode='review';save();refresh();progress()};
 $('bNew').onclick=()=>{$('dlgNew').close();newGame()};$('bUndo').onclick=undo;
-$('bHint').onclick=()=>{const R=S.play,fen=R.fens.at(-1);if(!canMove())return;const e=R.evals[R.fens.length-1];
+const doHint=()=>{const R=cur(),v=R.view,fen=R.fens[v];if(!E.ready||over(fen)||S.peek)return;const e=R.evals[v];
  const show=e=>{if(!e.best)return;const u=e.best,H=S.hint={fen,u,pv:e.pv,txt:sanOf(fen,u)};refresh();getThreat(fen).then(()=>{if(S.hint===H)refresh()})};
- if(e)show(e);else{setStatus('Đang tìm gợi ý…');const gen=S.gen;think(fen,{depth:11}).then(r=>{if(r&&gen===S.gen){r.depth=11;R.evals[R.fens.length-1]=r;show(r)}})}};
+ if(e&&e.best)show(e);else{setStatus('Đang tìm gợi ý…');const gen=S.gen;think(fen,{depth:11}).then(r=>{if(r&&gen===S.gen){r.depth=11;if(!R.evals[v])R.evals[v]=r;show(r)}})}};
+$('bHint').onclick=doHint;$('bHint2').onclick=doHint;$('bExit').onclick=exitEx;
 $('bToRev').onclick=()=>{const P=S.play;cancelAll();S.review=mk(P.start,P.moves,P.evals.slice(),P.names);S.review.view=0;$('pgn').value=pgnOf(P);S.mode='review';runReview()};
 const anClose=()=>{analyze();if(!$('pgnErr').textContent&&$('dlgImp').open)$('dlgImp').close()};$('bAnalyze').onclick=anClose;$('bSample').onclick=()=>{$('pgn').value=SAMPLE;anClose()};
 $('bNewOpen').onclick=()=>$('dlgNew').showModal();$('bImpOpen').onclick=()=>$('dlgImp').showModal();$('bSet').onclick=()=>$('dlgSet').showModal();
