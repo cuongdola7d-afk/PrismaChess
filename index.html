@@ -1086,22 +1086,41 @@ ttsInfo();
    Built by the page from its own analysis (free, no Claude needed). Ordinary stretches play quickly with one sentence;
    the 4–6 biggest moments get 2–3 pages (the move, the punishment, the better move). Claude in Chrome can replace the
    words for those moments only, so it reads a short summary and writes little. */
-const pname=(R,c)=>(R.names&&R.names[c])||side(c);
 function seqOf(fen,ucis){const c=new Chess(fen),moves=[],fens=[];for(const u of ucis||[]){const m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!m)break;moves.push(m);fens.push(c.fen())}return{moves,fens}}
 function gameReady(R){return R.moves.length>1&&R.evals.filter(Boolean).length>=R.fens.length}
 function keyMoments(R){const c=[];for(let k=0;k<R.moves.length;k++){const g=grade(R,k);if(g&&['mist','blun','brill'].includes(g.key))c.push({k,w:g.key==='brill'?99:g.drop})}
  if(c.length<2)for(let k=0;k<R.moves.length;k++){const g=grade(R,k);if(g&&g.key==='inac')c.push({k,w:g.drop})}
  return c.sort((a,b)=>b.w-a.w).slice(0,6).map(x=>x.k).sort((a,b)=>a-b)}
 function mainSlide(R,e,from,say,pace,extra){return Object.assign({say,fen0:R.start,moves:R.moves.slice(0,e),fens:R.fens.slice(0,e+1),arrows:[],squares:[],from,pace},extra||{})}
+/* Who is "bạn": the account name used to import the game, else the side shown at the bottom of the board. */
+function youColor(R){let u='';try{u=(JSON.parse(localStorage.getItem('pcUser'))||{}).user||''}catch(e){}u=u.toLowerCase();
+ if(u&&R.names){if((R.names.w||'').toLowerCase()===u)return'w';if((R.names.b||'').toLowerCase()===u)return'b'}return S.flip?'b':'w'}
+const pname=(R,c)=>c===youColor(R)?'bạn':'đối thủ',Pname=(R,c)=>cap1(pname(R,c));
+function plySay(R,fen,m,u){const q=replyFacts(fen,u)||quietReasons(fen,u,null,pname(R,m.color))[0]||'';return`${Pname(R,m.color)} đi ${mvName(m)}${q?': '+q.replace(/\.$/,''):''}.`}
+/* Play a line one move per page, each with its own sentence. */
+function lineSlides(R,baseMoves,baseFens,pv,n){const out=[],c=new Chess(baseFens.at(-1));let mv=baseMoves.slice(),fs=baseFens.slice();
+ for(const u of(pv||[]).slice(0,n)){const f=c.fen(),m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!m)break;mv=mv.concat([m]);fs=fs.concat([c.fen()]);
+  out.push({say:plySay(R,f,m,u),fen0:R.start,moves:mv,fens:fs,arrows:[],squares:m.captured?[[m.to,'r']]:[],pace:1300})}
+ return out}
+function evalSay(R,e){if(!e)return'';if(e.mate!=null){const w=e.mate>0?'w':'b';return`${Pname(R,w)} chiếu hết được`}const v=Math.abs(e.cp),w=e.cp>0?'w':'b';
+ return v<60?'Thế cờ cân bằng':v<150?`${Pname(R,w)} nhỉnh hơn một chút`:v<350?`${Pname(R,w)} đang hơn`:`${Pname(R,w)} hơn rõ rệt`}
 function autoMoment(R,k){const m=R.moves[k],g=grade(R,k),fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1],me=pname(R,m.color),op=pname(R,opp(m.color));
- const bad=['inac','mist','blun'].includes(g.key),out=[];
- out.push(mainSlide(R,k+1,k,`Dừng lại ở nước ${moveNo(fb)}. ${me} đi ${mvName(m)}${m.captured?' ăn '+PN[m.captured]:''}, máy chấm: ${LB[g.key][0].toLowerCase()}.`,1500,{squares:[[m.to,bad?'r':'g']]}));
- if(bad){
-  if(b&&b.best){const sq=seqOf(fa,(b.pv||[b.best]).slice(0,2));if(sq.moves.length){const rf=replyFacts(fa,b.best),gt=gainText(pvGain(fa,b.pv),op);
-   out.push({say:`${op} đáp ${mvName(sq.moves[0])}${rf?': '+rf:''}.${gt?' Theo máy tính, '+gt+'.':''}`,fen0:R.start,moves:R.moves.slice(0,k+1).concat(sq.moves),fens:R.fens.slice(0,k+2).concat(sq.fens),arrows:[],squares:[],from:k+1,pace:1300})}}
-  if(a&&a.best&&a.best!==uciOf(m)){const sq=seqOf(fb,[a.best]);if(sq.moves.length){const bm=sq.moves[0],why=replyFacts(fb,a.best)||quietReasons(fb,a.best,a.pv,me)[0]||'';
-   out.push({say:`Lẽ ra nên đi ${mvName(bm)}${why?': '+why.replace(/\.$/,''):''}.`,fen0:R.start,moves:R.moves.slice(0,k).concat(sq.moves),fens:R.fens.slice(0,k+1).concat(sq.fens),arrows:[[bm.from,bm.to,'g']],squares:[],from:k,pace:1400})}}}
- else out.push(mainSlide(R,k+1,k+1,g.key==='brill'?'Một nước thí quân táo bạo, và máy tính xác nhận là đúng.':'Đây là nước hay.',1300));
+ const bad=['inac','mist','blun'].includes(g.key),deep=['mist','blun'].includes(g.key),out=[];
+ let why='';if(bad&&b&&b.best){const rr=playUci(fa,b.best);
+  if(b.mate!=null&&(b.mate>0)!==(m.color==='w'))why=` Nước này cho ${op} cơ hội chiếu hết trong ${Math.abs(b.mate)} nước.`;
+  else if(rr&&rr.m.captured)why=` Nước này để ${PN[rr.m.captured]} ở ${rr.m.to} bị ăn${attackers(pmap(rr.c),rr.m.to,m.color).length?'':' mà không ăn lại được'}.`;
+  else{const gt=gainText(pvGain(fa,b.pv),op);if(gt)why=` Vì sau đó ${gt}.`}}
+ out.push(mainSlide(R,k+1,k,`Dừng lại ở nước ${moveNo(fb)}. ${cap1(me)} đi ${mvName(m)}${m.captured?' ăn '+PN[m.captured]:''}, máy chấm: ${LB[g.key][0].toLowerCase()}.${why}`,1500,{squares:[[m.to,bad?'r':'g']]}));
+ if(!bad){out.push(mainSlide(R,k+1,k+1,g.key==='brill'?'Một nước thí quân táo bạo, và máy tính xác nhận là đúng.':'Đây là nước hay.',1300));return out}
+ const B0=R.moves.slice(0,k+1),F0=R.fens.slice(0,k+2);
+ if(b&&b.pv&&b.pv.length){out.push(mainSlide(R,k+1,k+1,`Xem ${op} trừng phạt thế nào.`,1300));
+  const ls=lineSlides(R,B0,F0,b.pv,deep?4:2);out.push(...ls);
+  const gt=gainText(pvGain(fa,b.pv),op);if(deep&&ls.length)out.push(Object.assign({},ls.at(-1),{say:gt?`Kết quả: ${gt}.`:`Kết quả: ${evalSay(R,b).toLowerCase()}.`,from:ls.at(-1).moves.length,squares:[]}))}
+ if(a&&a.best&&a.best!==uciOf(m)){const sq=seqOf(fb,[a.best]);if(sq.moves.length){const bm=sq.moves[0],why2=replyFacts(fb,a.best)||quietReasons(fb,a.best,a.pv,me)[0]||'';
+  const A0=R.moves.slice(0,k).concat(sq.moves),AF=R.fens.slice(0,k+1).concat(sq.fens);
+  out.push({say:`Quay lại trước nước đó. Lẽ ra ${me} nên đi ${mvName(bm)}${why2?': '+why2.replace(/\.$/,''):''}.`,fen0:R.start,moves:A0,fens:AF,arrows:[[bm.from,bm.to,'g']],squares:[],from:k,pace:1400});
+  if(deep){const ls=lineSlides(R,A0,AF,(a.pv||[]).slice(1),3);out.push(...ls);
+   const gt=gainText(pvGain(fb,a.pv),me),last=ls.at(-1)||out.at(-1);out.push(Object.assign({},last,{say:`Đi như vậy thì ${gt||evalSay(R,a).toLowerCase()}. ${/chiếu hết/.test(why)?'Bài học: trước khi đi, hãy xem đối thủ có nước chiếu nào nguy hiểm không.':/bị ăn/.test(why)?'Bài học: trước khi đi, hãy xem quân nào của mình có thể bị ăn.':'Bài học: trước khi đi, hãy tự hỏi đối thủ đang dọa gì.'}`,from:last.moves.length,arrows:[],squares:[]}))}}}
  return out}
 function gameDeck(R,cl){const ks=keyMoments(R),slides=[],caps=(a,b)=>R.moves.slice(a,b).filter(m=>m.captured).length;
  const byPly={};for(const mo of(cl&&Array.isArray(cl.moments)?cl.moments:[]))if(mo&&Number.isInteger(mo.ply)&&Array.isArray(mo.slides))byPly[mo.ply]=mo.slides;
@@ -1113,7 +1132,7 @@ function gameDeck(R,cl){const ks=keyMoments(R),slides=[],caps=(a,b)=>R.moves.sli
   else slides.push(...autoMoment(R,k));pos=k+1}
  const end=R.moves.length;if(end>pos)slides.push(mainSlide(R,end,pos,`Các nước còn lại, đến hết ván.`,650));
  const acc=c=>{const x=R.moves.map((m,k)=>m.color===c&&grade(R,k)).filter(Boolean).map(g=>g.acc);return x.length?Math.round(x.reduce((p,q)=>p+q,0)/x.length):null};
- const ov=over(R.fens[end]);slides.push(mainSlide(R,end,end,`${ov||'Ván dừng ở đây.'} Độ chính xác: Trắng ${acc('w')??'?'} phần trăm, Đen ${acc('b')??'?'} phần trăm.${cl&&typeof cl.outro==='string'&&cl.outro.trim()?' '+cl.outro.trim():' Hãy bấm vào các chỗ đã dừng trong biên bản để xem lại.'}`,700));
+ const ov=over(R.fens[end]);slides.push(mainSlide(R,end,end,`${ov?(new Chess(R.fens[end]).in_checkmate()?`Chiếu hết, ${pname(R,opp(new Chess(R.fens[end]).turn()))} thắng.`:ov):'Ván dừng ở đây.'} Độ chính xác: bạn ${acc(youColor(R))??'?'} phần trăm, đối thủ ${acc(opp(youColor(R)))??'?'} phần trăm.${cl&&typeof cl.outro==='string'&&cl.outro.trim()?' '+cl.outro.trim():' Hãy bấm vào các chỗ đã dừng trong biên bản để xem lại.'}`,700));
  return{slides,issues}}
 function runGame(cl){const R=S.review;if(S.mode!=='review'){S.ex=null;S.mode='review'}
  if(!gameReady(R)){S.tab='chat';S.chat.push({role:'assistant',content:R.moves.length>1?'Máy đang phân tích ván, đợi thanh tiến trình chạy xong rồi bấm "Giảng cả ván" lại nhé.':'Hãy nhập một ván đấu trước (nút "Nhập ván để phân tích").',err:true});refresh();chatRender();return{ok:false,errors:['Ván chưa phân tích xong.']}}
@@ -1127,7 +1146,7 @@ function gameText(R){if(!gameReady(R))return R.moves.length>1?'\nTÓM TẮT CẢ
   if(b&&b.pv)L.push(`  Sau nước đã đi, máy tính tiếp: ${lineWords(fa,b.pv.slice(0,4))} (mã: ${b.pv.slice(0,4).join(' ')})`)}
  L.push(`Nút "Giảng cả ván" chạy ngay bản giảng tự động, không cần Claude. Muốn tự viết lời cho các chỗ quan trọng (ít chữ thôi), dán JSON:
 {"game":true,"intro":"một câu","moments":[{"ply":<số ply ở trên>,"slides":[...các trang như định dạng dưới, "start":"now" là thế cờ TRƯỚC nước đó; trang đầu nên có "moves":["<mã nước đã đi>"]...]}],"outro":"một câu bài học"}
-Đoạn giữa các chỗ quan trọng trang tự chạy nhanh; chỗ nào không viết thì trang dùng lời tự động.`);return L.join('\n')}
+Gọi người học là "bạn", bên kia là "đối thủ", không đọc tên tài khoản. Đoạn giữa các chỗ quan trọng trang tự chạy nhanh; chỗ nào không viết thì trang dùng lời tự động.`);return L.join('\n')}
 $('bGame').onclick=()=>runGame(null);
 
 /* ---------- import games ---------- */
