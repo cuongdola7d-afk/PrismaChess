@@ -127,6 +127,10 @@ table{width:100%;border-collapse:collapse;font-size:15px}td{padding:5px 4px}
 .dk-ctl{display:flex;align-items:center;gap:8px;margin-top:10px}.dk-dots{display:flex;gap:6px;flex:1;justify-content:center}.dk-dots i{width:9px;height:9px;border-radius:99px;background:#4a5952}.dk-dots i.on{background:var(--pri)}
 .dk-note{font-size:13px;color:var(--mut);margin:8px 0 0}
 body.study #chatBack{visibility:hidden}
+#posBox{margin:6px 0 0 34px;background:var(--card);border-radius:10px;padding:8px 12px;font-size:14px}#posBox summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:30px}
+#posTxt{white-space:pre-wrap;font:12.5px/1.45 ui-monospace,Consolas,monospace;max-height:320px;overflow:auto;margin:8px 0 0;color:var(--ink)}
+#lessonBox{font-size:14px}#lessonBox summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px}#lessonBox textarea{min-height:52px;height:52px;margin:6px 0}#lessonErr{margin:6px 0 0;white-space:pre-wrap}
+.dk-ctl .btn.play{min-width:118px}
 #chatForm{display:flex;gap:8px}#chatForm textarea{min-height:46px;flex:1;font-size:15px}
 #chatCode{display:flex;gap:8px}#chatCode[hidden]{display:none}
 /* forms + dialogs */
@@ -159,6 +163,7 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
  <nav class="tabs" role="tablist"><button id="tPlay" role="tab" aria-selected="true">Chơi với máy</button><button id="tRev" role="tab" aria-selected="false">Phân tích ván</button><button id="tStudy" role="tab" aria-selected="false">Học với Claude</button></nav>
  <div class="tools">
   <button class="ib" id="bFlip" title="Lật bàn cờ" aria-label="Lật bàn cờ"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></button>
+  <button class="ib" id="bTts" aria-pressed="false" title="Đọc lời giảng: tắt" aria-label="Đọc lời giảng"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path class="w" d="M8 9.5h8M8 12.5h5"/></svg></button>
   <button class="ib" id="bSnd" aria-pressed="true" title="Âm thanh" aria-label="Âm thanh"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
   <button class="ib" id="bSet" title="Cài đặt" aria-label="Cài đặt"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
  </div>
@@ -169,6 +174,7 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
   <div class="boardbox"><div id="evalbar" title="Thanh đánh giá"><div id="evalfill"></div><span id="evaltxt"></span></div>
    <div class="bwrap"><svg id="board" viewBox="0 0 800 800" role="img" aria-label="Bàn cờ"></svg><div id="promo" hidden></div></div></div>
   <div class="pl" id="plBot"><span id="plBotName"></span><span id="status">Đang tải Stockfish…</span></div>
+  <details id="posBox"><summary>Thế cờ dạng chữ (để Claude trong Chrome đọc đúng bàn cờ)</summary><pre id="posTxt">…</pre></details>
  </section>
  <aside class="side">
   <div id="revTop" hidden>
@@ -180,6 +186,8 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
    <div class="chd"><button class="back" id="chatBack" type="button">‹ Quay lại</button><span><button class="lnk" data-copy type="button">Sao chép thế cờ để hỏi</button> · <button class="lnk" id="chatClear" type="button">Xoá đoạn chat</button></span></div>
    <div id="chatLog" aria-live="polite"></div>
    <div class="chips" id="chatChips"></div>
+   <details id="lessonBox"><summary>Dán bài giảng từ Claude</summary><textarea id="lessonIn" rows="4" spellcheck="false" placeholder="{&quot;slides&quot;:[ … ]}"></textarea><div class="arow"><button class="btn pri" id="lessonRun" type="button">Chạy bài giảng</button></div><p class="err" id="lessonErr" aria-live="polite"></p></details>
+   <p class="muted" id="ttsInfo" hidden></p>
    <form id="chatForm"><textarea id="chatIn" rows="2" placeholder="Ví dụ: vì sao không nên ăn Tốt ở b5?"></textarea><button class="btn pri" id="chatSend">Gửi</button></form>
    <div id="chatCode" hidden><input id="codeIn" placeholder="Mã truy cập"><button class="btn sm" id="codeSave" type="button">Lưu mã</button></div>
   </div>
@@ -423,7 +431,7 @@ function terminal(fen){const c=new Chess(fen);
 
 /* ---------- state ---------- */
 const S={chk:true,speed:1000,tab:'exp',line:null,auto:null,snd:true,mode:'play',flip:false,sel:null,drag:null,hint:null,thinking:false,
- play:mk(START),review:mk(START),study:mk(START),deck:null,player:'w',level:3,coach:true,depth:12,pending:{},gen:0};
+ play:mk(START),review:mk(START),study:mk(START),deck:null,tts:false,pos:true,player:'w',level:3,coach:true,depth:12,pending:{},gen:0};
 function mk(start,moves=[],evals=[],names=null){const R={start,moves:[],fens:[start],evals,names,view:0};
  const c=new Chess(start);for(const x of moves){const m=c.move({from:x.from,to:x.to,promotion:x.promotion});if(!m)break;R.moves.push(m);R.fens.push(c.fen())}
  R.evals=evals.slice(0,R.fens.length);R.view=R.fens.length-1;return R}
@@ -433,10 +441,10 @@ function canTouch(){const R=cur(),fen=R.fens[R.view];if(!E.ready||S.peek||over(f
  if(pm()&&R.view===R.fens.length-1)return !S.thinking&&fen.split(' ')[1]===S.player;return true}
 function exitEx(){if(!S.ex)return;S.ex=null;S.sel=null;S.hint=null;S.peek=null;S.line=null;if(S.tab!=='chat')S.tab='exp';stopAuto();refresh()}
 function save(){try{const p=r=>({start:r.start,moves:r.moves.map(m=>({from:m.from,to:m.to,promotion:m.promotion})),evals:r.evals,names:r.names});
- localStorage.setItem('chessCoach1',JSON.stringify({speed:S.speed,snd:S.snd,chk:S.chk,mode:S.mode,player:S.player,level:S.level,coach:S.coach,depth:S.depth,flip:S.flip,play:p(S.play),review:p(S.review),study:p(S.study),pgn:$('pgn').value}))}catch(e){}}
+ localStorage.setItem('chessCoach1',JSON.stringify({speed:S.speed,snd:S.snd,chk:S.chk,mode:S.mode,player:S.player,level:S.level,coach:S.coach,depth:S.depth,flip:S.flip,play:p(S.play),review:p(S.review),study:p(S.study),tts:S.tts,pos:S.pos,pgn:$('pgn').value}))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem('chessCoach1'));if(!d)return;
  Object.assign(S,{speed:d.speed||1000,snd:d.snd!==false,mode:d.mode,player:d.player,level:d.level,coach:d.coach,depth:d.depth||12,flip:!!d.flip});
- S.play=mk(d.play.start,d.play.moves,d.play.evals||[],d.play.names);S.review=mk(d.review.start,d.review.moves,d.review.evals||[],d.review.names);if(d.study)S.study=mk(d.study.start,d.study.moves,d.study.evals||[],d.study.names);if(!['play','review','study'].includes(S.mode))S.mode='play';$('pgn').value=d.pgn||''}catch(e){}}
+ S.play=mk(d.play.start,d.play.moves,d.play.evals||[],d.play.names);S.review=mk(d.review.start,d.review.moves,d.review.evals||[],d.review.names);S.tts=!!d.tts;S.pos=d.pos!==false;if(d.study)S.study=mk(d.study.start,d.study.moves,d.study.evals||[],d.study.names);if(!['play','review','study'].includes(S.mode))S.mode='play';$('pgn').value=d.pgn||''}catch(e){}}
 
 function ensureEval(R,i,depth){
  if(R.evals[i]||S.pending[i+':'+R.fens[i]])return;const t=terminal(R.fens[i]);
@@ -755,7 +763,7 @@ function drawChart(){
 function refresh(){
  const R=cur();$('playBar').hidden=$('coachSw').hidden=S.mode!=='play'||!!S.ex;$('revBar').hidden=S.mode!=='review'||!!S.ex;$('studyBar').hidden=S.mode!=='study';document.body.classList.toggle('study',S.mode==='study');$('tStudy').setAttribute('aria-selected',S.mode==='study');$('exBar').hidden=!S.ex;$('bHint').hidden=!S.coach;$('revTop').hidden=S.mode!=='review'||R.moves.length<1;$('summary').hidden=S.mode!=='review'||R.view!==0||S.tab==='chat';
  $('tPlay').setAttribute('aria-selected',S.mode==='play');$('tRev').setAttribute('aria-selected',S.mode==='review');
- drawBoard();players();evalBar();movesList();coach();statusLine();if(S.mode==='review')summary();
+ drawBoard();players();evalBar();movesList();coach();statusLine();posTick();if(S.mode==='review')summary();
  $('bPrev').disabled=$('bFirst').disabled=R.view===0;$('bNext').disabled=$('bLast').disabled=R.view>=R.fens.length-1;
  $('bUndo').disabled=!S.play.moves.length;$('bToRev').disabled=!S.play.moves.length;
 }
@@ -889,7 +897,7 @@ function legalWords(fen){const by={};for(const m of new Chess(fen).moves({verbos
 function evalWords(e){if(!e)return'chưa có';if(e.mate!=null)return`${side(e.mate>0?'w':'b')} chiếu hết được trong ${Math.abs(e.mate)} nước`;const v=Math.abs(e.cp)/100;return v<0.3?'cân bằng':`${side(e.cp>0?'w':'b')} hơn khoảng ${v.toFixed(1)} Tốt`}
 function viewFen(){const R=cur();return S.peek&&S.peek.fen?S.peek.fen:R.fens[R.view]}
 /* Exact facts about the position on the board. Everything here is computed, so a reader (Claude or a person) never has to guess from a picture. */
-async function posReport(){
+async function posReport(o={}){
  const R=cur(),v=R.view,fen=viewFen(),c=new Chess(fen),M=pmap(c),stm=c.turn(),L=[];
  PVS=[];L.push('Chế độ: '+(S.mode==='play'?`đang chơi với máy, người dùng cầm quân ${side(S.player)}`:S.mode==='study'?'phòng học: người dùng tự đi thử quân cho cả hai bên':'xem lại một ván đấu')+(S.ex?' (đang thử biến, không phải ván chính)':''));
  L.push(`Lượt đi: ${side(stm)}${S.mode==='play'?(stm===S.player?' (người dùng)':' (máy)'):''}.`);
@@ -905,7 +913,7 @@ async function posReport(){
   L.push(`Nước vừa đi: ${side(m.color)} ${mvName(m)}${m.captured?' ăn '+PN[m.captured]:''}${g?`, máy chấm: ${LB[g.key][0]}`:''}.`);
   L.push(`(Mã UCI của nước vừa đi: ${uciOf(m)}. Thế cờ trước nước đó, FEN: ${R.fens[k]})`);
   if(a&&a.best&&a.best!==uciOf(m)){const pv=(a.pv||[a.best]).slice(0,8);PVS.push({fen:R.fens[k],pv});L.push(`Trước nước đó, nước tốt nhất là ${mvName(playUci(R.fens[k],a.best).m)}; biến: ${lineWords(R.fens[k],pv)} (mã, tính từ thế cờ trước: ${pv.join(' ')}).`)}}
- if(!ov&&E.ready){
+ if(!ov&&E.ready&&!o.noEngine){
   const T=await Promise.race([getThreat(fen),new Promise(r=>setTimeout(()=>r(undefined),8000))]);
   if(T)L.push(`Đe doạ của ${side(opp(stm))} (nếu ${side(stm)} bỏ qua một nước): ${dangerText0(fen,T).replace(/\.$/,'')}${T.gain&&T.kind!=='line'&&gainText(T.gain,side(opp(stm)))?'; theo máy tính '+gainText(T.gain,side(opp(stm))):''}. Biến: ${lineWords(nullFen(fen),T.pv||[T.u],6)}.`);
   else if(T===null)L.push(`Đe doạ của ${side(opp(stm))}: máy không thấy đe doạ trực tiếp nào.`);
@@ -925,12 +933,12 @@ async function posReport(){
    Every move is replayed through chess.js from a known position before it is shown; wrong moves, chess
    notation and claims about pieces that are not on the board are sent back to Claude once to fix. */
 let PVS=[];
-const DECK_SYS=`CÁCH TRẢ LỜI: trình bày như một bài giảng ngắn ngay trên bàn cờ, chia 2 đến 5 trang. Chỉ trả về đúng MỘT khối JSON, không viết gì ngoài JSON:
-{"slides":[{"say":"...","start":"now","moves":[],"arrows":[["g1","f3","g"]],"squares":[["f7","r"]]}]}
-- say: 1 đến 2 câu ngắn (tối đa khoảng 35 từ), nói đúng về những gì bàn cờ của trang đó đang hiện. Gọi nước đi bằng tên quân và ô, ví dụ "Mã g1→f3".
-- start: "now" là thế cờ trong <the_co>; "before" là thế cờ TRƯỚC nước vừa đi (chỉ dùng khi chỉ ra nước lẽ ra nên đi).
-- moves: các nước bày lên bàn cờ ở trang đó, tính từ start, viết bằng mã UCI (ô đi + ô đến, ví dụ "g1f3"; phong cấp "e7e8q"). Chỉ được lấy nguyên một đoạn đầu của một biến đã cho kèm "mã", hoặc một nước trong danh sách nước hợp lệ. Muốn đi tiếp ở trang sau thì lặp lại các nước của trang trước rồi thêm nước mới. Để [] nếu chỉ chỉ trỏ.
-- arrows: mũi tên [ô đi, ô đến, màu]; squares: ô cần tô [ô, màu]. Màu: "g" xanh lá = nên làm, "r" đỏ = nguy hiểm, "b" xanh dương = chú ý, "y" vàng = mục tiêu. Mỗi trang tối đa 3 mũi tên và 4 ô. Mũi tên và ô phải đúng với bàn cờ SAU khi đã đi các nước của trang đó.
+const DECK_SYS=`CÁCH TRẢ LỜI: trình bày như một đoạn phim ngắn trên bàn cờ, 3 đến 12 trang. Mỗi trang là ĐÚNG MỘT câu ngắn (tối đa khoảng 25 từ) kèm đúng thao tác trên bàn cờ mà câu đó nói tới; trang sẽ được đọc thành tiếng và quân cờ đi đúng lúc đọc câu đó. Chỉ trả về đúng MỘT khối JSON, không viết gì ngoài JSON:
+{"slides":[{"say":"...","start":"now","moves":[],"arrows":[["g1","f3","g"]],"squares":[["f7","r"]]},{"say":"...","then":["g1f3"]}]}
+- say: một câu, nói đúng về những gì bàn cờ của trang đó đang hiện. Gọi nước đi bằng tên quân và ô, ví dụ "Mã g1→f3". Không dùng ký hiệu kiểu Nf3, Bxc5.
+- start (chỉ ở trang dùng "moves"): "now" là thế cờ đang xét; "before" là thế cờ TRƯỚC nước vừa đi (chỉ dùng khi chỉ ra nước lẽ ra nên đi).
+- then: các nước đi TIẾP từ bàn cờ của trang trước (thường chỉ 1 nước mỗi trang). moves: bày lại từ đầu, tính từ start. Viết bằng mã UCI: ô đi + ô đến, ví dụ "g1f3", phong cấp "e7e8q". Chỉ lấy nước từ các biến đã cho kèm "mã", hoặc một nước trong danh sách nước hợp lệ.
+- arrows: mũi tên [ô đi, ô đến, màu]; squares: ô cần tô [ô, màu]. Màu: "g" xanh lá = nên làm, "r" đỏ = nguy hiểm, "b" xanh dương = chú ý, "y" vàng = mục tiêu. Tối đa 3 mũi tên và 4 ô mỗi trang, đúng với bàn cờ SAU khi đi các nước của trang đó.
 - Trang đầu nêu ý chính. Trang cuối là một bài học ngắn để nhớ.`;
 const SANRE=/\b(?:[KQRBN][a-h]?[1-8]?x?[a-h][1-8]|[a-h]x[a-h][1-8]|O-O(?:-O)?)\b/;
 const PIECE_RE=/(Vua|Hậu|Xe|Tượng|Mã|Tốt)\s+(?:ở\s+|tại\s+)?([a-h][1-8])\b/g;
@@ -941,38 +949,61 @@ function buildDeck(raw,fenNow,fenBefore){
  const issues=[],known=new Set(),okSq=x=>typeof x==='string'&&/^[a-h][1-8]$/.test(x),col=x=>['g','r','b','y'].includes(x)?x:'b';
  [fenNow,fenBefore].filter(Boolean).forEach(f=>addKnown(known,f));
  for(const L of PVS){const c=new Chess(L.fen);for(const u of L.pv){if(!c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'}))break;addKnown(known,c.fen())}}
- const slides=j.slides.slice(0,7).map((s,n)=>{s=s||{};
-  const fen0=s.start==='before'&&fenBefore?fenBefore:fenNow,c=new Chess(fen0),moves=[],fens=[fen0];
-  for(const u of(Array.isArray(s.moves)?s.moves:[]).slice(0,16)){const ok=typeof u==='string'&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u)&&c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
+ let prev=null;const slides=j.slides.slice(0,20).map((s,n)=>{s=s||{};const cont=!Array.isArray(s.moves)&&prev;
+  const fen0=cont?prev.fen0:s.start==='before'&&fenBefore?fenBefore:fenNow,c=new Chess(cont?prev.fens.at(-1):fen0),moves=cont?prev.moves.slice():[],fens=cont?prev.fens.slice():[fen0];
+  for(const u of(Array.isArray(s.moves)?s.moves:Array.isArray(s.then)?s.then:[]).slice(0,16)){const ok=typeof u==='string'&&/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u)&&c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
    if(!ok){issues.push(`Trang ${n+1}: nước "${u}" không đi được ở thế cờ đó (sai luật hoặc không có quân ở ô đi).`);break}moves.push(ok);fens.push(c.fen());addKnown(known,c.fen())}
   const arrows=(Array.isArray(s.arrows)?s.arrows:[]).filter(a=>Array.isArray(a)&&okSq(a[0])&&okSq(a[1])&&a[0]!==a[1]).slice(0,4).map(a=>[a[0],a[1],col(a[2])]);
   const squares=(Array.isArray(s.squares)?s.squares:[]).filter(a=>Array.isArray(a)&&okSq(a[0])).slice(0,6).map(a=>[a[0],col(a[1])]);
   const say=String(s.say||'').trim();const sm=say.match(SANRE);
   if(sm)issues.push(`Trang ${n+1}: có ký hiệu cờ "${sm[0]}"; phải viết bằng tên quân và ô (ví dụ "Mã g1→f3").`);
-  return{say,fen0,fens,moves,arrows,squares}}).filter(s=>s.say);
+  return prev={say,fen0,fens,moves,arrows,squares}}).filter(s=>s.say);
  slides.forEach((s,n)=>{for(const m of s.say.matchAll(PIECE_RE))if(!known.has(m[1]+' '+m[2]))issues.push(`Trang ${n+1}: nói "${m[0]}" nhưng không có ${m[1]} nào ở ${m[2]} trong thế cờ hay các biến đã cho.`)});
  if(!slides.length)return{plain:true,issues:['Không có trang nào.'],slides:[{say:'…',fen0:fenNow,fens:[fenNow],moves:[],arrows:[],squares:[]}]};
  return{issues,slides}}
 function deckText(D){return D.slides.map(s=>s.say).join(' ')}
-function deckShow(k,i){const m=S.chat[k];if(!m||!m.deck)return;const D=m.deck,n=D.slides.length;i=Math.max(0,Math.min(n-1,i));
- const was=S.deck&&S.deck.k===k?S.deck.i:-1;m.i=i;S.deck={k,i};const s=D.slides[i],fen=s.fens.at(-1),last=s.moves.at(-1)||null;
- S.peek={id:'deck',fen,last,arr:[],cap:`Claude trình bày, trang ${i+1}/${n}`};S.sel=null;S.hint=null;S.line=null;
- S.ann={fen,sq:Object.fromEntries(s.squares),ar:Object.fromEntries(s.arrows.map(a=>[a[0]+a[1],a[2]]))};
- if(last&&i>was){const ps=was>=0?D.slides[was]:null;if(!ps||ps.fens.at(-1)!==fen){S.anim=mkAnim(last,fen);moveSound(last,fen)}}
- refresh();chatRender(true)}
-function deckOff(quiet){if(!S.deck)return;S.deck=null;S.peek=null;S.ann=null;if(!quiet){refresh();chatRender(true)}}
-function chatChips(){const R=cur(),qs=S.mode==='study'
+/* Film player: each page = one sentence. Its moves are played slowly one by one while the sentence is read aloud;
+   arrows and squares appear once the moves are done; then the next page starts by itself unless paused. */
+let VOICE=null;
+function pickVoice(){const vs=window.speechSynthesis?speechSynthesis.getVoices():[];VOICE=vs.find(v=>/^vi/i.test(v.lang)&&/natural|online|google/i.test(v.name))||vs.find(v=>/^vi/i.test(v.lang))||null;ttsInfo()}
+if(window.speechSynthesis){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+function ttsInfo(){const b=$('bTts');b.setAttribute('aria-pressed',S.tts);b.title='Đọc lời giảng: '+(S.tts?'bật':'tắt');b.querySelector('.w').style.display=S.tts?'':'none';
+ const el=$('ttsInfo');el.hidden=!S.tts;el.textContent=!window.speechSynthesis?'Trình duyệt này không đọc được thành tiếng.':VOICE?'Giọng đọc: '+VOICE.name:'Máy chưa có giọng tiếng Việt. Trên Windows: Cài đặt › Thời gian và ngôn ngữ › Ngôn ngữ, thêm Tiếng Việt và tải gói giọng nói, rồi mở lại Chrome. Trong lúc chờ, trang vẫn tự chạy theo thời gian.'}
+function speak(t,done){let fin=false;const end=()=>{if(!fin){fin=true;done()}};
+ if(S.tts&&VOICE&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.voice=VOICE;u.lang=VOICE.lang;u.rate=.92;u.onend=end;u.onerror=end;S.utt=u;speechSynthesis.cancel();speechSynthesis.speak(u);
+  S.ft3=setTimeout(end,Math.max(6000,t.length*160))}
+ else S.ft3=setTimeout(end,Math.max(2600,t.length*65))}
+function stopFilm(){clearTimeout(S.ft1);clearTimeout(S.ft2);clearTimeout(S.ft3);if(window.speechSynthesis)speechSynthesis.cancel()}
+const annOf=(s,fen)=>({fen,sq:Object.fromEntries(s.squares),ar:Object.fromEntries(s.arrows.map(a=>[a[0]+a[1],a[2]]))});
+function deckShow(k,i,play){const m=S.chat[k];if(!m||!m.deck)return;const D=m.deck,n=D.slides.length;i=Math.max(0,Math.min(n-1,i));stopFilm();
+ const was=S.deck&&S.deck.k===k?S.deck.i:-1,playing=play!==undefined?play:S.deck&&S.deck.k===k?S.deck.playing:true;
+ m.i=i;const T=S.deck={k,i,playing,done:false};const s=D.slides[i],L=s.moves.length,ps=was>=0?D.slides[was]:null;
+ let j0=L;if(i===was+1||(was<0&&i===0)){j0=0;if(ps&&ps.fen0===s.fen0&&ps.moves.length<=L&&ps.moves.every((x,t)=>uciOf(x)===uciOf(s.moves[t])))j0=ps.moves.length}
+ const setPos=j=>{S.peek={id:'deck',fen:s.fens[j],last:j?s.moves[j-1]:null,arr:[],cap:`Claude trình bày, trang ${i+1}/${n}`}};
+ setPos(j0);S.ann=j0===L?annOf(s,s.fens[L]):{fen:s.fens[j0],sq:{},ar:{}};S.sel=null;S.hint=null;S.line=null;refresh();chatRender(true);
+ let movesDone=false,talkDone=false;const next=()=>{if(S.deck!==T||!movesDone||!talkDone)return;T.done=true;
+  if(T.playing&&i<n-1)S.ft2=setTimeout(()=>{if(S.deck===T)deckShow(k,i+1)},900);else chatRender(true)};
+ const step=j=>{if(S.deck!==T)return;if(j>=L){S.ann=annOf(s,s.fens[L]);drawBoard();movesDone=true;next();return}
+  setPos(j+1);const mv=s.moves[j],f=s.fens[j+1];S.anim=mkAnim(mv,f);moveSound(mv,f);refresh();S.ft1=setTimeout(()=>step(j+1),1300)};
+ S.ft1=setTimeout(()=>step(j0),j0<L?500:0);
+ if(T.playing)speak(s.say,()=>{talkDone=true;next()});else talkDone=true}
+function deckPause(){const T=S.deck;if(!T)return;if(T.playing){T.playing=false;stopFilm();const s=S.chat[T.k].deck.slides[T.i],L=s.moves.length;
+  S.peek={id:'deck',fen:s.fens[L],last:L?s.moves[L-1]:null,arr:[],cap:`Đã tạm dừng, trang ${T.i+1}/${S.chat[T.k].deck.slides.length}`};S.ann=annOf(s,s.fens[L]);refresh();chatRender(true)}
+ else{const D=S.chat[T.k].deck;deckShow(T.k,T.done&&T.i<D.slides.length-1?T.i+1:T.i,true)}}
+function deckOff(quiet){stopFilm();if(!S.deck)return;S.deck=null;S.peek=null;S.ann=null;if(!quiet){refresh();chatRender(true)}}
+function chatChips(){$('chatForm').hidden=$('chatChips').hidden=!SAMPLE_FN;if(!SAMPLE_FN&&!$('lessonBox').dataset.o){$('lessonBox').open=true;$('lessonBox').dataset.o=1}const R=cur(),qs=S.mode==='study'
   ?[['Giờ nên làm gì?','Thế cờ này mình nên làm gì? Trình bày từng bước cho mình.'],['Đối thủ đang dọa gì?','Đối thủ đang dọa gì và mình phải chống đỡ thế nào?'],...(R.view>0?[['Nước vừa đi thì sao?','Nếu đi nước vừa rồi thì sao? Tốt hay dở, và lẽ ra nên đi gì?']]:[]),['Kế hoạch cho cả ván','Kế hoạch dài hơi cho bên đang đi là gì?']]
   :[['Vì sao nước này tốt hay dở?','Vì sao nước vừa đi tốt hay dở?'],['Kế hoạch tiếp theo?','Giờ mình nên có kế hoạch gì?'],['Giải thích nước tốt nhất','Giải thích nước tốt nhất cho mình hiểu.']];
  const el=$('chatChips'),key=qs.map(q=>q[0]).join('|');if(el.dataset.k===key)return;el.dataset.k=key;el.innerHTML='';
  for(const[l,q]of qs){const b=document.createElement('button');b.type='button';b.textContent=l;b.onclick=()=>chatAsk(q);el.appendChild(b)}}
 function chatRender(keep){const log=$('chatLog'),top=log.scrollTop;log.innerHTML='';
- if(!S.chat.length){const p=document.createElement('p');p.className='muted';p.textContent=S.mode==='study'?'Đây là phòng học. Đi thử quân cho cả hai bên trên bàn cờ rồi hỏi Claude, ví dụ “Nếu đi thế này thì sao?”. Claude sẽ trình bày từng trang ngay trên bàn cờ, bấm Tiếp để xem.':'Hỏi bất cứ điều gì về thế cờ đang hiện trên bàn cờ, ví dụ “Vì sao nước này tệ?” hay “Giờ mình nên có kế hoạch gì?”.';log.appendChild(p)}
+ if(!S.chat.length){const p=document.createElement('p');p.className='muted';p.textContent=!SAMPLE_FN?'Đi thử quân trên bàn cờ, rồi mở tiện ích Claude trong Chrome và hỏi, ví dụ “Giảng cho tôi thế cờ này”. Claude đọc khung “Thế cờ dạng chữ” dưới bàn cờ, rồi dán bài giảng vào ô bên dưới; trang sẽ đọc và đi quân cho bạn xem. Bấm Tạm dừng bất cứ lúc nào để hỏi thêm.':S.mode==='study'?'Đây là phòng học. Đi thử quân cho cả hai bên trên bàn cờ rồi hỏi Claude, ví dụ “Nếu đi thế này thì sao?”. Claude sẽ trình bày từng trang ngay trên bàn cờ, bấm Tiếp để xem.':'Hỏi bất cứ điều gì về thế cờ đang hiện trên bàn cờ, ví dụ “Vì sao nước này tệ?” hay “Giờ mình nên có kế hoạch gì?”.';log.appendChild(p)}
  S.chat.forEach((m,k)=>{const d=document.createElement('div');
   if(m.deck&&!m.deck.plain){const D=m.deck,n=D.slides.length,on=S.deck&&S.deck.k===k,i=m.i||0;d.className='msg a deck'+(on?' on':'');
-   d.innerHTML=`<div class="dk-say"></div><div class="dk-ctl">${on?`<button class="btn sm" data-d="-1"${i?'':' disabled'}>‹ Lùi</button><div class="dk-dots">${D.slides.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</div>${i<n-1?'<button class="btn sm pri" data-d="1">Tiếp ›</button>':'<button class="btn sm" data-d="x">Xong</button>'}`:`<button class="btn sm" data-d="0">Xem trên bàn cờ (${n} trang)</button>`}</div>${D.note?`<p class="dk-note">${esc(D.note)}</p>`:''}`;
+   const T=S.deck,pl=on&&T.playing&&!(T.done&&i===n-1);
+   d.innerHTML=`<div class="dk-say"></div><div class="dk-ctl">${on?`<button class="btn sm" data-d="-1"${i?'':' disabled'} aria-label="Trang trước">‹</button><button class="btn sm play ${pl?'':'pri'}" data-d="p">${pl?'❚❚ Tạm dừng':i===n-1&&T.done?'▶ Nghe lại':'▶ Phát tiếp'}</button><button class="btn sm" data-d="1"${i<n-1?'':' disabled'} aria-label="Trang sau">›</button><div class="dk-dots">${D.slides.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</div><button class="btn sm" data-d="x">Xong</button>`:`<button class="btn sm" data-d="0">▶ Xem trên bàn cờ (${n} trang)</button>`}</div>${D.note?`<p class="dk-note">${esc(D.note)}</p>`:''}`;
    d.querySelector('.dk-say').textContent=D.slides[i].say;
-   d.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const v=b.dataset.d;if(v==='x')deckOff();else if(v==='0')deckShow(k,i);else deckShow(k,i+ +v)})}
+   d.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const v=b.dataset.d;if(v==='x')deckOff();else if(v==='p'){if(S.deck.done&&S.deck.i===n-1)deckShow(k,0,true);else deckPause()}else if(v==='0')deckShow(k,i===n-1?0:i,true);else deckShow(k,i+ +v)})}
   else{d.className='msg '+(m.role==='user'?'u':'a')+(m.err?' err':'');d.textContent=m.content}
   log.appendChild(d)});
  if(S.chatBusy){const d=document.createElement('div');d.className='msg a muted';d.textContent=S.chatBusy===true?'Claude đang soạn bài…':S.chatBusy;log.appendChild(d)}
@@ -1006,7 +1037,7 @@ $('tStudy').onclick=()=>{if(S.mode==='study')return;const from=S[S.mode];S.ex=nu
 $('sbPlay').onclick=()=>studyFrom(S.play);$('sbRev').onclick=()=>studyFrom(S.review);$('sbNew').onclick=()=>studyFrom(null);
 svg.addEventListener('pointerdown',e=>{if(S.deck&&e.button===0){deckOff();e.stopImmediatePropagation()}},true);
 document.addEventListener('keydown',e=>{if(!S.deck||/TEXTAREA|SELECT|INPUT/.test(e.target.tagName))return;
- if(e.key==='ArrowRight'||e.key==='ArrowLeft'){deckShow(S.deck.k,S.deck.i+(e.key==='ArrowRight'?1:-1));e.preventDefault();e.stopImmediatePropagation()}else if(e.key==='Escape')deckOff()},true);
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){deckShow(S.deck.k,S.deck.i+(e.key==='ArrowRight'?1:-1));e.preventDefault();e.stopImmediatePropagation()}else if(e.key==='Escape')deckOff();else if(e.key===' '){deckPause();e.preventDefault()}},true);
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();chatAsk($('chatIn').value)});
 $('chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();chatAsk($('chatIn').value)}});
 $('codeSave').onclick=()=>{try{localStorage.setItem('pcAccess',$('codeIn').value.trim())}catch(e){}$('chatCode').hidden=true;const last=[...S.chat].reverse().find(m=>m.role==='user');if(last){S.chat=S.chat.filter(m=>!m.err);chatAsk(last.content)}};
@@ -1021,6 +1052,34 @@ async function copyPos(){const d=$('dlgCopy');$('copyMsg').textContent='Đang đ
  $('copyMsg').textContent=ok?'Đã sao chép! Dán (Ctrl+V) vào khung chat dự án kèm câu hỏi của bạn.':'Trình duyệt chặn tự sao chép. Bấm vào ô bên dưới, Ctrl+A rồi Ctrl+C.'}
 $('copyAgain').onclick=async()=>{const ok=await clip($('copyTxt').value);$('copyMsg').textContent=ok?'Đã sao chép! Dán (Ctrl+V) vào khung chat dự án kèm câu hỏi của bạn.':'Bấm vào ô bên dưới, Ctrl+A rồi Ctrl+C.'};
 chatRender();
+
+/* ---------- Claude in Chrome: readable position + pasted lessons ---------- */
+const HOWTO=`HƯỚNG DẪN CHO CLAUDE (tiện ích Claude trong Chrome):
+Dữ liệu trên do trang tự tính từ bàn cờ và Stockfish, hãy dựa vào nó, đừng đoán từ ảnh. Không tự tính biến khác.
+Để giảng bài, viết một khối JSON theo định dạng dưới đây, dán vào ô "Dán bài giảng từ Claude" ở khung bên phải (tab "Học với Claude") rồi bấm "Chạy bài giảng". Cách khác: chạy window.prisma.play(<chuỗi JSON>) trong trang. Trang sẽ đọc từng câu thành tiếng và đi quân đúng lúc đọc. Nếu dòng "Lỗi bài giảng" hiện ra, sửa đúng lỗi đó rồi chạy lại. Mỗi lần chỉ gửi một đoạn bài giảng; người học sẽ hỏi tiếp sau khi xem xong.
+Thêm "fen" ở đầu JSON (copy FEN ở trên) để trang biết bài giảng dành cho thế cờ nào.
+`;
+let posKey='',posTimer=null;
+function posTick(){if(!$('posBox').open||S.deck)return;const R=cur(),fen=viewFen(),key=S.mode+'|'+fen+'|'+R.view+'|'+(S.ex?1:0)+'|'+E.ready;if(key===posKey)return;
+ clearTimeout(posTimer);posTimer=setTimeout(async()=>{posKey=key;$('posTxt').textContent='Đang tính…';let t;
+  const noEngine=S.mode==='play'&&!S.coach&&!S.ex;
+  try{t=await posReport({noEngine})}catch(e){t='FEN: '+fen}
+  if(posKey!==key)return;$('posTxt').textContent=t+(noEngine?'\n(Chế độ thi đấu: không hiện gợi ý của máy.)':'')+'\n\n'+HOWTO+DECK_SYS.replace(/^CÁCH TRẢ LỜI: /,'')},500)}
+$('posBox').open=S.pos;$('posBox').ontoggle=()=>{S.pos=$('posBox').open;save();posKey='';posTick()};
+function runLesson(raw){raw=String(raw||'');const err=$('lessonErr');err.textContent='';let j=null;
+ try{const a=raw.indexOf('{'),b=raw.lastIndexOf('}');j=JSON.parse(raw.slice(a,b+1))}catch(e){}
+ if(!j||!Array.isArray(j.slides)){err.textContent='Lỗi bài giảng: không đọc được JSON (cần dạng {"slides":[…]}).';return{ok:false,errors:[err.textContent]}}
+ let fenNow=viewFen(),fenBefore=null;if(S.deck){deckOff(1);fenNow=viewFen()}
+ const R=cur();if(!S.peek&&R.view>0)fenBefore=R.fens[R.view-1];
+ if(typeof j.fen==='string'&&j.fen.trim()&&j.fen.split(' ')[0]!==fenNow.split(' ')[0]){const c=new Chess();if(!c.load(j.fen.trim())){err.textContent='Lỗi bài giảng: FEN không hợp lệ.';return{ok:false,errors:[err.textContent]}}fenNow=c.fen();fenBefore=null}
+ const D=buildDeck(raw,fenNow,fenBefore);if(D.plain){err.textContent='Lỗi bài giảng: không có trang nào có "say".';return{ok:false,errors:[err.textContent]}}
+ if(D.issues.length){err.textContent='Lỗi bài giảng (đã bỏ phần sai, phần đúng vẫn chạy):\n- '+D.issues.join('\n- ');if(D.issues.some(x=>/không đi được/.test(x)))D.note='Một số nước minh hoạ không hợp lệ nên đã bị bỏ bớt.'}
+ if(S.mode!=='study')S.tab='chat';S.chat.push({role:'assistant',content:deckText(D),deck:D,i:0});deckShow(S.chat.length-1,0,true);
+ return{ok:true,pages:D.slides.length,errors:D.issues}}
+$('lessonRun').onclick=()=>{const r=runLesson($('lessonIn').value);if(r.ok&&!r.errors.length)$('lessonIn').value=''};
+window.prisma={play:x=>runLesson(typeof x==='string'?x:JSON.stringify(x)),position:()=>$('posTxt').textContent,pause:()=>deckPause(),stop:()=>deckOff()};
+$('bTts').onclick=()=>{S.tts=!S.tts;save();ttsInfo();if(!S.tts&&window.speechSynthesis)speechSynthesis.cancel();else if(S.tts&&VOICE){const u=new SpeechSynthesisUtterance('Đã bật đọc lời giảng.');u.voice=VOICE;u.lang=VOICE.lang;speechSynthesis.speak(u)}};
+ttsInfo();
 
 /* ---------- import games ---------- */
 async function fetchGames(){const user=$('uName').value.trim(),src=$('sSrc').value,box=$('gList');if(!user){box.textContent='Nhập tên tài khoản trước nhé.';return}
@@ -1040,11 +1099,11 @@ try{const u=JSON.parse(localStorage.getItem('pcUser'));if(u){$('uName').value=u.
 /* ---------- boot ---------- */
 
 $('sLevel').innerHTML=LV.map((l,i)=>`<option value="${i}">${l[3]}</option>`).join('');
-load();if(S.mode==='study')S.tab='chat';sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('cCoach2').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
+load();if(S.mode==='study')S.tab='chat';ttsInfo();$('posBox').open=S.pos;sndBtn();$('sSpeed').value=S.speed;$('sSpeed').onchange=e=>{S.speed=+e.target.value;save()};$('sLevel').value=S.level;$('cCoach').checked=S.coach;$('cCoach2').checked=S.coach;$('sDepth').value=S.depth;$('sColor').value=S.player;
 refresh();engStart();
 function onReady(){const R=S.play;if(S.coach&&R.moves.length)for(let i=Math.max(0,R.fens.length-4);i<R.fens.length;i++)ensureEval(R,i,11);else if(S.coach)ensureEval(R,0,11);
  const V=S.review;for(let i=0;i<V.fens.length&&V.moves.length;i++)ensureEval(V,i,S.depth);if(S.mode==='study')ensureEval(S.study,S.study.view,12);refresh();progress();maybeEngine()}
-(function tc(n){if(window.claude&&window.claude.use)window.claude.use('sample').then(f=>{SAMPLE_FN=f;if(f)refresh()}).catch(()=>{});else if(n<20)setTimeout(()=>tc(n+1),500)})(0);
+(function tc(n){if(window.claude&&window.claude.use)window.claude.use('sample').then(f=>{SAMPLE_FN=f;if(f){refresh();chatRender()}}).catch(()=>{});else if(n<20)setTimeout(()=>tc(n+1),500)})(0);
 }
 </script>
 </body>
