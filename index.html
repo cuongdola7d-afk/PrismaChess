@@ -300,7 +300,9 @@ function pvText(fen,pv,n=6){
 function idea(fen,mv,o={}){
  const f=[];const c0=new Chess(fen),B=pmap(c0);const c=new Chess(fen);const m=c.move(mv);if(!m)return f;
  const A=pmap(c),me=m.color,op=opp(me),nm=PN[m.piece],no=moveNo(fen),pt=t=>VAL[t]+' điểm';
- if(c0.in_check())f.push('Đang bị chiếu nên việc đầu tiên là phải thoát chiếu.');
+ if(c0.in_check()){const kq=Object.keys(B).find(q=>B[q].type==='k'&&B[q].color===me),ch=attackers(B,kq,op),C=ch.map(q=>`${PN[B[q].type]} ${colW(op)} ở ${q}`).join(' và ');
+  const how=m.piece==='k'?`Vua chạy sang ${m.to}${shield(A,m.to,me)?`, có ${shield(A,m.to,me)} Tốt che phía trước`:''}`:m.captured&&ch.includes(m.to)?`${nm} ăn luôn quân đang chiếu`:`${nm} chen vào ${m.to} để chặn đường chiếu`;
+  const n=c0.moves().length;f.push(`${cap1(C)} đang chiếu Vua. Cách thoát: ${how}.${n>1?` Có ${n} cách thoát, so sánh với nước máy chọn ở "Nước tốt nhất".`:' Đây là cách thoát duy nhất.'}`)}
  if(m.captured){const re=attackers(A,m.to,op).length>0,cv=VAL[m.captured],v=VAL[m.piece],C=PN[m.captured];
   if(!re)f.push(`${nm} ăn ${C} ở ${m.to}. ${C} không được bảo vệ nên ăn mà không mất gì: lời ${pt(m.captured)}.`);
   else if(cv>v)f.push(`${nm} ăn ${C} ở ${m.to}. Dù ${nm} có thể bị ăn lại, vẫn lời vì ${C} (${cv} điểm) đáng giá hơn ${nm} (${v} điểm).`);
@@ -322,7 +324,7 @@ function idea(fen,mv,o={}){
    if(mt)f.push(`Đe dọa chiếu hết: nếu đối thủ không phòng thủ, nước sau ${mvName(mt)} là chiếu hết.`)}}
  if(no<=12){const back=me==='w'?'1':'8';
   if(m.piece==='q'&&no<=6&&!m.captured)f.push('Đưa Hậu ra quá sớm: Hậu dễ bị Mã, Tượng đối phương đuổi, mỗi lần chạy là mất một nhịp ra quân.');
-  if(m.piece==='k'&&!/[kq]/.test(m.flags))f.push('Đi Vua khi chưa nhập thành: mất quyền nhập thành, Vua kẹt ở giữa dễ bị tấn công.')}
+  if(m.piece==='k'&&!/[kq]/.test(m.flags)&&m.from===(me==='w'?'e1':'e8')&&/[KQkq]/.test(fen.split(' ')[2]))f.push('Đi Vua khi chưa nhập thành: mất quyền nhập thành, Vua kẹt ở giữa dễ bị tấn công.')}
  if(m.piece==='n'&&'ah'.includes(m.to[0]))f.push('Mã ở mép bàn chỉ kiểm soát được ít ô, thường kém hơn Mã ở trung tâm.');
  if(o.hang){const h=hanging(A,me).filter(x=>x.s!==m.to||!m.captured);if(h.length){const x=h[0];f.push(`Chú ý: ${PN[x.p.type]} ở ${x.s} đang bị tấn công ${x.free?'mà không có quân bảo vệ':'bởi quân rẻ hơn'}.`)}}
  {const q=quietReasons(fen,uciOf(m),o.fullPv,o.who);const warn=f.length&&/^(Đưa Hậu ra quá sớm|Đi Vua khi|Mã ở mép)/.test(f[0]);
