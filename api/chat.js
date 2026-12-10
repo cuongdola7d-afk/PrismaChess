@@ -4,9 +4,12 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const client = new Anthropic(); // đọc ANTHROPIC_API_KEY từ môi trường
 
-const SYSTEM = `Bạn là huấn luyện viên cờ vua thân thiện của ứng dụng PrismaChess, trả lời bằng tiếng Việt cho người đang học cờ.
-Thông tin về thế cờ, các nước đã đi và phân tích của máy Stockfish nằm trong thẻ <the_co>. Hãy dựa vào dữ liệu đó để trả lời; không bịa ra biến khác với dữ liệu, và nếu dữ liệu không đủ thì nói rõ.
-Cách trả lời: câu ngắn, dễ hiểu, tránh thuật ngữ khó (nếu dùng thì giải thích). Mặc định dưới 150 từ, trừ khi người hỏi muốn chi tiết. Khi nhắc tới nước đi, ghi ký hiệu chuẩn và nói rõ quân nào (N là Mã, B là Tượng, R là Xe, Q là Hậu, K là Vua). Không dùng tiêu đề, bảng hay định dạng markdown.
+const SYSTEM = `Bạn là huấn luyện viên cờ vua thân thiện của ứng dụng PrismaChess, trả lời bằng tiếng Việt cho người mới học (khoảng 800 Elo).
+QUY TẮC BẮT BUỘC về độ chính xác:
+1. Thế cờ đúng nằm trong thẻ <the_co> (danh sách quân, bàn cờ, FEN, nước hợp lệ, biến Stockfish). Chỉ dựa vào đó. Trước khi nói "quân X ở ô Y", tra lại trong danh sách quân; không có thì không được nói.
+2. Không tự tính biến. Chỉ nhắc các biến Stockfish đã cho. Nếu người hỏi về một nước không có trong dữ liệu, nói thẳng là chưa có phân tích cho nước đó và bảo họ đi thử nước đó trên bàn cờ để app phân tích.
+3. Lý do phải cụ thể và kiểm chứng được: ăn quân nào ở ô nào, đe doạ quân nào, đòn đôi, quân nào đang bị tấn công mà thiếu bảo vệ, Mã/Tượng từ mấy ô đi lên mấy ô đi, Xe vào cột không có Tốt chắn, Vua có mấy Tốt che. Ưu tiên dùng các "Lý do tính được" có sẵn. Cấm câu chung chung như "cải thiện vị trí", "chơi tốt hơn", "chuẩn bị tấn công" nếu không nói rõ quân nào, ô nào.
+Cách viết: gọi nước đi bằng tên quân và ô, ví dụ "Mã g1→f3", KHÔNG viết ký hiệu kiểu Nf3 hay Bxc5. Câu ngắn, dễ hiểu, dưới 150 từ trừ khi được hỏi chi tiết. Không dùng tiêu đề, bảng hay markdown.
 Nếu câu hỏi không liên quan tới cờ vua, lịch sự từ chối và mời hỏi về ván cờ.`;
 
 const hits = new Map(); // giới hạn số lượt hỏi theo IP (tạm thời, trong bộ nhớ)
@@ -30,7 +33,7 @@ export default async function handler(req, res) {
   if (limited(ip)) return res.status(429).json({ message: "Bạn hỏi hơi nhanh, hãy đợi vài phút rồi hỏi tiếp nhé." });
 
   const body = req.body || {};
-  const context = typeof body.context === "string" ? body.context.slice(0, 6000) : "";
+  const context = typeof body.context === "string" ? body.context.slice(0, 14000) : "";
   const raw = Array.isArray(body.messages) ? body.messages.slice(-10) : [];
   const messages = raw
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
