@@ -198,7 +198,7 @@ footer{max-width:1000px;margin:auto;padding:24px 16px 32px;color:#7d8c85;font-si
    <div class="arow" id="playBar"><button class="btn pri" id="bNewOpen">Ván mới</button><button class="btn" id="bUndo">Đi lại</button><button class="btn" id="bHint">Gợi ý</button><button class="btn" id="bToRev">Phân tích</button></div>
    <div class="arow" id="exBar" hidden><button class="btn pri" id="bExit">Quay về ván chính</button><button class="btn" id="bHint2">Gợi ý</button></div>
    <div class="arow" id="studyBar" hidden><button class="btn" id="sbPlay">Lấy ván đang chơi</button><button class="btn" id="sbRev">Lấy ván phân tích</button><button class="btn" id="sbNew">Bàn mới</button></div>
-   <div class="arow" id="revBar" hidden><button class="btn pri" id="bImpOpen">Nhập ván để phân tích</button></div>
+   <div class="arow" id="revBar" hidden><button class="btn pri" id="bGame">Giảng cả ván</button><button class="btn" id="bImpOpen">Nhập ván để phân tích</button></div>
   </div>
  </aside>
 </main>
@@ -592,12 +592,12 @@ function coach0(){
    if(t==='exp'||t==='chat'){S.line=null;S.peek=null}else if(bt._go)bt._go();refresh();if(t==='chat')$('chatIn').focus()});
   el.querySelectorAll('[data-goto]').forEach(bt=>bt.onclick=()=>go(+bt.dataset.goto));
   el.querySelectorAll('[data-imp]').forEach(bt=>bt.onclick=()=>$('dlgImp').showModal());
-  el.querySelectorAll('[data-copy]').forEach(bt=>bt.onclick=copyPos);
+  el.querySelectorAll('[data-copy]').forEach(bt=>bt.onclick=copyPos);el.querySelectorAll('[data-game]').forEach(bt=>bt.onclick=()=>runGame(null));
   el.querySelectorAll('[data-sample]').forEach(bt=>bt.onclick=()=>{$('pgn').value=SAMPLE;analyze()});
   const d=el.querySelector('details.more');if(d)d.ontoggle=()=>{S.more=d.open}};
  if(R.view===0){let h;
   if(pm())h=`<div class="bub">Bạn cầm quân <b>${side(S.player)}</b>. Kéo hoặc bấm vào quân để đi, mình sẽ chấm từng nước.</div>`;
-  else h=R.moves.length?`<div class="bub">Bấm › (hoặc phím →) để xem từng nước. Các nước có dấu cam, đỏ là chỗ nên học lại.</div>`
+  else h=R.moves.length?`<div class="bub">Bấm › (hoặc phím →) để xem từng nước, hoặc bấm <b>Giảng cả ván</b> để nghe giảng từ đầu đến cuối.</div><div class="acts"><button class="chip pri" data-game>Giảng cả ván</button></div>`
    :`<div class="bub">Nhập một ván đấu để xem lại từng nước.</div><div class="acts"><button class="chip pri" data-imp>Nhập ván</button><button class="chip" data-sample>Thử ván mẫu</button></div>`;
   h+=`<div class="acts"><button class="chip" data-tab="chat">Hỏi huấn luyện viên</button><button class="chip" data-copy>Sao chép thế cờ để hỏi</button></div>`;el.innerHTML=h;wire();return}
  let k=R.view-1;if(pm()&&R.view===R.fens.length-1&&R.moves[k].color!==S.player&&k>0)k--;
@@ -978,15 +978,15 @@ const annOf=(s,fen)=>({fen,sq:Object.fromEntries(s.squares),ar:Object.fromEntrie
 function deckShow(k,i,play){const m=S.chat[k];if(!m||!m.deck)return;const D=m.deck,n=D.slides.length;i=Math.max(0,Math.min(n-1,i));stopFilm();
  const was=S.deck&&S.deck.k===k?S.deck.i:-1,playing=play!==undefined?play:S.deck&&S.deck.k===k?S.deck.playing:true;
  m.i=i;const T=S.deck={k,i,playing,done:false};const s=D.slides[i],L=s.moves.length,ps=was>=0?D.slides[was]:null;
- let j0=L;if(i===was+1||(was<0&&i===0)){j0=0;if(ps&&ps.fen0===s.fen0&&ps.moves.length<=L&&ps.moves.every((x,t)=>uciOf(x)===uciOf(s.moves[t])))j0=ps.moves.length}
+ let j0=L;if(i===was+1||(was<0&&i===0)){if(s.from!=null)j0=Math.min(L,s.from);else{j0=0;if(ps&&ps.fen0===s.fen0){let t=0;while(t<ps.moves.length&&t<L&&uciOf(ps.moves[t])===uciOf(s.moves[t]))t++;j0=t}}}
  const setPos=j=>{S.peek={id:'deck',fen:s.fens[j],last:j?s.moves[j-1]:null,arr:[],cap:`Claude trình bày, trang ${i+1}/${n}`}};
  setPos(j0);S.ann=j0===L?annOf(s,s.fens[L]):{fen:s.fens[j0],sq:{},ar:{}};S.sel=null;S.hint=null;S.line=null;refresh();chatRender(true);
  let movesDone=false,talkDone=false;const next=()=>{if(S.deck!==T||!movesDone||!talkDone)return;T.done=true;
   if(T.playing&&i<n-1)S.ft2=setTimeout(()=>{if(S.deck===T)deckShow(k,i+1)},900);else chatRender(true)};
  const step=j=>{if(S.deck!==T)return;if(j>=L){S.ann=annOf(s,s.fens[L]);drawBoard();movesDone=true;next();return}
-  setPos(j+1);const mv=s.moves[j],f=s.fens[j+1];S.anim=mkAnim(mv,f);moveSound(mv,f);refresh();S.ft1=setTimeout(()=>step(j+1),1300)};
+  setPos(j+1);const mv=s.moves[j],f=s.fens[j+1];S.anim=mkAnim(mv,f);moveSound(mv,f);refresh();S.ft1=setTimeout(()=>step(j+1),s.pace||1300)};
  S.ft1=setTimeout(()=>step(j0),j0<L?500:0);
- if(T.playing)speak(s.say,()=>{talkDone=true;next()});else talkDone=true}
+ if(T.playing&&s.say)speak(s.say,()=>{talkDone=true;next()});else talkDone=true}
 function deckPause(){const T=S.deck;if(!T)return;if(T.playing){T.playing=false;stopFilm();const s=S.chat[T.k].deck.slides[T.i],L=s.moves.length;
   S.peek={id:'deck',fen:s.fens[L],last:L?s.moves[L-1]:null,arr:[],cap:`Đã tạm dừng, trang ${T.i+1}/${S.chat[T.k].deck.slides.length}`};S.ann=annOf(s,s.fens[L]);refresh();chatRender(true)}
  else{const D=S.chat[T.k].deck;deckShow(T.k,T.done&&T.i<D.slides.length-1?T.i+1:T.i,true)}}
@@ -1001,7 +1001,7 @@ function chatRender(keep){const log=$('chatLog'),top=log.scrollTop;log.innerHTML
  S.chat.forEach((m,k)=>{const d=document.createElement('div');
   if(m.deck&&!m.deck.plain){const D=m.deck,n=D.slides.length,on=S.deck&&S.deck.k===k,i=m.i||0;d.className='msg a deck'+(on?' on':'');
    const T=S.deck,pl=on&&T.playing&&!(T.done&&i===n-1);
-   d.innerHTML=`<div class="dk-say"></div><div class="dk-ctl">${on?`<button class="btn sm" data-d="-1"${i?'':' disabled'} aria-label="Trang trước">‹</button><button class="btn sm play ${pl?'':'pri'}" data-d="p">${pl?'❚❚ Tạm dừng':i===n-1&&T.done?'▶ Nghe lại':'▶ Phát tiếp'}</button><button class="btn sm" data-d="1"${i<n-1?'':' disabled'} aria-label="Trang sau">›</button><div class="dk-dots">${D.slides.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</div><button class="btn sm" data-d="x">Xong</button>`:`<button class="btn sm" data-d="0">▶ Xem trên bàn cờ (${n} trang)</button>`}</div>${D.note?`<p class="dk-note">${esc(D.note)}</p>`:''}`;
+   d.innerHTML=`<div class="dk-say"></div><div class="dk-ctl">${on?`<button class="btn sm" data-d="-1"${i?'':' disabled'} aria-label="Trang trước">‹</button><button class="btn sm play ${pl?'':'pri'}" data-d="p">${pl?'❚❚ Tạm dừng':i===n-1&&T.done?'▶ Nghe lại':'▶ Phát tiếp'}</button><button class="btn sm" data-d="1"${i<n-1?'':' disabled'} aria-label="Trang sau">›</button><div class="dk-dots">${n>12?`<span class="muted">${i+1}/${n}</span>`:D.slides.map((_,j)=>`<i class="${j===i?'on':''}"></i>`).join('')}</div><button class="btn sm" data-d="x">Xong</button>`:`<button class="btn sm" data-d="0">▶ Xem trên bàn cờ (${n} trang)</button>`}</div>${D.note?`<p class="dk-note">${esc(D.note)}</p>`:''}`;
    d.querySelector('.dk-say').textContent=D.slides[i].say;
    d.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const v=b.dataset.d;if(v==='x')deckOff();else if(v==='p'){if(S.deck.done&&S.deck.i===n-1)deckShow(k,0,true);else deckPause()}else if(v==='0')deckShow(k,i===n-1?0:i,true);else deckShow(k,i+ +v)})}
   else{d.className='msg '+(m.role==='user'?'u':'a')+(m.err?' err':'');d.textContent=m.content}
@@ -1060,14 +1060,15 @@ Dữ liệu trên do trang tự tính từ bàn cờ và Stockfish, hãy dựa v
 Thêm "fen" ở đầu JSON (copy FEN ở trên) để trang biết bài giảng dành cho thế cờ nào.
 `;
 let posKey='',posTimer=null;
-function posTick(){if(!$('posBox').open||S.deck)return;const R=cur(),fen=viewFen(),key=S.mode+'|'+fen+'|'+R.view+'|'+(S.ex?1:0)+'|'+E.ready;if(key===posKey)return;
+function posTick(){if(!$('posBox').open||S.deck)return;const R=cur(),fen=viewFen(),key=S.mode+'|'+fen+'|'+R.view+'|'+(S.ex?1:0)+'|'+E.ready+'|'+(S.mode==='review'?S.review.evals.filter(Boolean).length:0);if(key===posKey)return;
  clearTimeout(posTimer);posTimer=setTimeout(async()=>{posKey=key;$('posTxt').textContent='Đang tính…';let t;
   const noEngine=S.mode==='play'&&!S.coach&&!S.ex;
   try{t=await posReport({noEngine})}catch(e){t='FEN: '+fen}
-  if(posKey!==key)return;$('posTxt').textContent=t+(noEngine?'\n(Chế độ thi đấu: không hiện gợi ý của máy.)':'')+'\n\n'+HOWTO+DECK_SYS.replace(/^CÁCH TRẢ LỜI: /,'')},500)}
+  if(posKey!==key)return;$('posTxt').textContent=t+(S.mode==='review'&&!S.ex?'\n'+gameText(S.review):'')+(noEngine?'\n(Chế độ thi đấu: không hiện gợi ý của máy.)':'')+'\n\n'+HOWTO+DECK_SYS.replace(/^CÁCH TRẢ LỜI: /,'')},500)}
 $('posBox').open=S.pos;$('posBox').ontoggle=()=>{S.pos=$('posBox').open;save();posKey='';posTick()};
 function runLesson(raw){raw=String(raw||'');const err=$('lessonErr');err.textContent='';let j=null;
  try{const a=raw.indexOf('{'),b=raw.lastIndexOf('}');j=JSON.parse(raw.slice(a,b+1))}catch(e){}
+ if(j&&j.game)return runGame(j);
  if(!j||!Array.isArray(j.slides)){err.textContent='Lỗi bài giảng: không đọc được JSON (cần dạng {"slides":[…]}).';return{ok:false,errors:[err.textContent]}}
  let fenNow=viewFen(),fenBefore=null;if(S.deck){deckOff(1);fenNow=viewFen()}
  const R=cur();if(!S.peek&&R.view>0)fenBefore=R.fens[R.view-1];
@@ -1080,6 +1081,54 @@ $('lessonRun').onclick=()=>{const r=runLesson($('lessonIn').value);if(r.ok&&!r.e
 window.prisma={play:x=>runLesson(typeof x==='string'?x:JSON.stringify(x)),position:()=>$('posTxt').textContent,pause:()=>deckPause(),stop:()=>deckOff()};
 $('bTts').onclick=()=>{S.tts=!S.tts;save();ttsInfo();if(!S.tts&&window.speechSynthesis)speechSynthesis.cancel();else if(S.tts&&VOICE){const u=new SpeechSynthesisUtterance('Đã bật đọc lời giảng.');u.voice=VOICE;u.lang=VOICE.lang;speechSynthesis.speak(u)}};
 ttsInfo();
+
+/* ---------- Giảng cả ván: whole-game lesson ----------
+   Built by the page from its own analysis (free, no Claude needed). Ordinary stretches play quickly with one sentence;
+   the 4–6 biggest moments get 2–3 pages (the move, the punishment, the better move). Claude in Chrome can replace the
+   words for those moments only, so it reads a short summary and writes little. */
+const pname=(R,c)=>(R.names&&R.names[c])||side(c);
+function seqOf(fen,ucis){const c=new Chess(fen),moves=[],fens=[];for(const u of ucis||[]){const m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!m)break;moves.push(m);fens.push(c.fen())}return{moves,fens}}
+function gameReady(R){return R.moves.length>1&&R.evals.filter(Boolean).length>=R.fens.length}
+function keyMoments(R){const c=[];for(let k=0;k<R.moves.length;k++){const g=grade(R,k);if(g&&['mist','blun','brill'].includes(g.key))c.push({k,w:g.key==='brill'?99:g.drop})}
+ if(c.length<2)for(let k=0;k<R.moves.length;k++){const g=grade(R,k);if(g&&g.key==='inac')c.push({k,w:g.drop})}
+ return c.sort((a,b)=>b.w-a.w).slice(0,6).map(x=>x.k).sort((a,b)=>a-b)}
+function mainSlide(R,e,from,say,pace,extra){return Object.assign({say,fen0:R.start,moves:R.moves.slice(0,e),fens:R.fens.slice(0,e+1),arrows:[],squares:[],from,pace},extra||{})}
+function autoMoment(R,k){const m=R.moves[k],g=grade(R,k),fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1],me=pname(R,m.color),op=pname(R,opp(m.color));
+ const bad=['inac','mist','blun'].includes(g.key),out=[];
+ out.push(mainSlide(R,k+1,k,`Dừng lại ở nước ${moveNo(fb)}. ${me} đi ${mvName(m)}${m.captured?' ăn '+PN[m.captured]:''}, máy chấm: ${LB[g.key][0].toLowerCase()}.`,1500,{squares:[[m.to,bad?'r':'g']]}));
+ if(bad){
+  if(b&&b.best){const sq=seqOf(fa,(b.pv||[b.best]).slice(0,2));if(sq.moves.length){const rf=replyFacts(fa,b.best),gt=gainText(pvGain(fa,b.pv),op);
+   out.push({say:`${op} đáp ${mvName(sq.moves[0])}${rf?': '+rf:''}.${gt?' Theo máy tính, '+gt+'.':''}`,fen0:R.start,moves:R.moves.slice(0,k+1).concat(sq.moves),fens:R.fens.slice(0,k+2).concat(sq.fens),arrows:[],squares:[],from:k+1,pace:1300})}}
+  if(a&&a.best&&a.best!==uciOf(m)){const sq=seqOf(fb,[a.best]);if(sq.moves.length){const bm=sq.moves[0],why=replyFacts(fb,a.best)||quietReasons(fb,a.best,a.pv,me)[0]||'';
+   out.push({say:`Lẽ ra nên đi ${mvName(bm)}${why?': '+why.replace(/\.$/,''):''}.`,fen0:R.start,moves:R.moves.slice(0,k).concat(sq.moves),fens:R.fens.slice(0,k+1).concat(sq.fens),arrows:[[bm.from,bm.to,'g']],squares:[],from:k,pace:1400})}}}
+ else out.push(mainSlide(R,k+1,k+1,g.key==='brill'?'Một nước thí quân táo bạo, và máy tính xác nhận là đúng.':'Đây là nước hay.',1300));
+ return out}
+function gameDeck(R,cl){const ks=keyMoments(R),slides=[],caps=(a,b)=>R.moves.slice(a,b).filter(m=>m.captured).length;
+ const byPly={};for(const mo of(cl&&Array.isArray(cl.moments)?cl.moments:[]))if(mo&&Number.isInteger(mo.ply)&&Array.isArray(mo.slides))byPly[mo.ply]=mo.slides;
+ const issues=[];
+ slides.push(mainSlide(R,0,0,(cl&&typeof cl.intro==='string'&&cl.intro.trim())||`Giảng cả ván: ${pname(R,'w')} cầm Trắng, ${pname(R,'b')} cầm Đen. Mình đi nhanh qua các nước bình thường và dừng lại ở ${ks.length} chỗ quan trọng.`,700));
+ let pos=0;
+ for(const k of ks){if(k>pos){const n=caps(pos,k);slides.push(mainSlide(R,k,pos,`Từ nước ${moveNo(R.fens[pos])} đến nước ${moveNo(R.fens[k])}: không có sai lầm lớn${n?`, có ${n} lần ăn quân`:''}.`,650))}
+  if(byPly[k]){const D=buildDeck(JSON.stringify({slides:byPly[k]}),R.fens[k],null);if(!D.plain){D.slides.forEach(s=>slides.push(Object.assign(s,{pace:1400})));D.issues.forEach(x=>issues.push(`Chỗ ply ${k}: `+x))}else slides.push(...autoMoment(R,k))}
+  else slides.push(...autoMoment(R,k));pos=k+1}
+ const end=R.moves.length;if(end>pos)slides.push(mainSlide(R,end,pos,`Các nước còn lại, đến hết ván.`,650));
+ const acc=c=>{const x=R.moves.map((m,k)=>m.color===c&&grade(R,k)).filter(Boolean).map(g=>g.acc);return x.length?Math.round(x.reduce((p,q)=>p+q,0)/x.length):null};
+ const ov=over(R.fens[end]);slides.push(mainSlide(R,end,end,`${ov||'Ván dừng ở đây.'} Độ chính xác: Trắng ${acc('w')??'?'} phần trăm, Đen ${acc('b')??'?'} phần trăm.${cl&&typeof cl.outro==='string'&&cl.outro.trim()?' '+cl.outro.trim():' Hãy bấm vào các chỗ đã dừng trong biên bản để xem lại.'}`,700));
+ return{slides,issues}}
+function runGame(cl){const R=S.review;if(S.mode!=='review'){S.ex=null;S.mode='review'}
+ if(!gameReady(R)){S.tab='chat';S.chat.push({role:'assistant',content:R.moves.length>1?'Máy đang phân tích ván, đợi thanh tiến trình chạy xong rồi bấm "Giảng cả ván" lại nhé.':'Hãy nhập một ván đấu trước (nút "Nhập ván để phân tích").',err:true});refresh();chatRender();return{ok:false,errors:['Ván chưa phân tích xong.']}}
+ deckOff(1);S.ex=null;S.tab='chat';const D=gameDeck(R,cl);if(D.issues.length)$('lessonErr').textContent='Lỗi bài giảng (đã bỏ phần sai, phần đúng vẫn chạy):\n- '+D.issues.join('\n- ');
+ S.chat.push({role:'assistant',content:'Giảng cả ván.',deck:D,i:0,game:true});deckShow(S.chat.length-1,0,true);return{ok:true,pages:D.slides.length,errors:D.issues}}
+function gameText(R){if(!gameReady(R))return R.moves.length>1?'\nTÓM TẮT CẢ VÁN: máy đang phân tích, chờ xong.':'';
+ const L=['','TÓM TẮT CẢ VÁN (để giảng cả ván). ply = thứ tự nửa nước, tính từ 0. Các chỗ quan trọng:'];
+ for(const k of keyMoments(R)){const m=R.moves[k],g=grade(R,k),a=R.evals[k],b=R.evals[k+1],fb=R.fens[k],fa=R.fens[k+1];
+  L.push(`- ply ${k} (nước ${moveNo(fb)}, ${pname(R,m.color)} cầm ${side(m.color)}): ${mvName(m)}${m.captured?' ăn '+PN[m.captured]:''} [mã ${uciOf(m)}], máy chấm: ${LB[g.key][0]}. FEN trước nước: ${fb}`);
+  if(a&&a.best&&a.best!==uciOf(m))L.push(`  Nên đi: ${lineWords(fb,(a.pv||[a.best]).slice(0,4))} (mã: ${(a.pv||[a.best]).slice(0,4).join(' ')})`);
+  if(b&&b.pv)L.push(`  Sau nước đã đi, máy tính tiếp: ${lineWords(fa,b.pv.slice(0,4))} (mã: ${b.pv.slice(0,4).join(' ')})`)}
+ L.push(`Nút "Giảng cả ván" chạy ngay bản giảng tự động, không cần Claude. Muốn tự viết lời cho các chỗ quan trọng (ít chữ thôi), dán JSON:
+{"game":true,"intro":"một câu","moments":[{"ply":<số ply ở trên>,"slides":[...các trang như định dạng dưới, "start":"now" là thế cờ TRƯỚC nước đó; trang đầu nên có "moves":["<mã nước đã đi>"]...]}],"outro":"một câu bài học"}
+Đoạn giữa các chỗ quan trọng trang tự chạy nhanh; chỗ nào không viết thì trang dùng lời tự động.`);return L.join('\n')}
+$('bGame').onclick=()=>runGame(null);
 
 /* ---------- import games ---------- */
 async function fetchGames(){const user=$('uName').value.trim(),src=$('sSrc').value,box=$('gList');if(!user){box.textContent='Nhập tên tài khoản trước nhé.';return}
