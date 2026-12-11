@@ -72,6 +72,10 @@ button,select,textarea,input{font:inherit;color:inherit}
 .lchips span{align-self:center;color:var(--mut);font-size:14px;margin-left:4px}
 .lnow{font-size:16px;color:var(--ink);min-height:1.5em;margin:0}
 .lctl{display:flex;gap:8px}
+.xs{background:var(--card2);border-radius:12px;padding:10px 14px;font-size:16px;line-height:1.45;border-left:4px solid var(--line)}
+.xs.bad{border-left-color:var(--blun)}.xs.good{border-left-color:var(--best)}.xs.warn{border-left-color:var(--inac)}
+.xs .xh{margin:0 0 4px;font-weight:700;color:var(--mut);font-size:14px}.xs ul,.xs ol{margin:0;padding-left:20px}.xs li{margin:4px 0}.xs .xo{margin:6px 0 0}
+.xd{margin:0;font-size:13px}
 details.more{border-top:1px solid var(--line);padding-top:10px;font-size:15px;color:var(--ink)}
 details.more summary{cursor:pointer;color:var(--mut);font-weight:600;min-height:32px;list-style-position:inside}
 details.more ul{margin:8px 0;padding-left:20px}details.more li{margin:6px 0}
@@ -400,6 +404,177 @@ function quietReasons(fen,u,pv,who){
 /* One-line summary of an engine line in words (no notation): "Trắng Mã g1→f3, Đen Tốt e7→e5 ..." */
 function lineWords(fen,pv,n=8){const c=new Chess(fen),out=[];for(const u of(pv||[]).slice(0,n)){const t=c.turn(),m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});if(!m)break;
  let d=`${side(t)} ${mvName(m)}`;if(m.captured)d+=` ăn ${PN[m.captured]}`;if(m.promotion)d+=` phong ${PN[m.promotion]}`;if(m.san.includes('#'))d+=' (chiếu hết)';else if(m.san.includes('+'))d+=' (chiếu)';out.push(d)}return out.join('; ')}
+/* ---------- coach v2: concrete, checkable explanations for one move ----------
+   Every sentence comes from the board (which squares a piece hits, which lines open, what is attacked)
+   or from Stockfish's own lines (the reply that punishes a move, the line after the best move, null-move threats). */
+const KSQ=c=>c==='w'?'e1':'e8';
+function kingSq(M,c){return Object.keys(M).find(q=>M[q].type==='k'&&M[q].color===c)}
+function ring(M,c){const k=kingSq(M,c);if(!k)return[];const[f,r]=fr(k),o=[];for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const x=f+a,y=r+b;if((a||b)&&x>=0&&x<8&&y>=0&&y<8)o.push(sqn(x,y))}return o}
+const joinVi=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' và '+a.at(-1);
+const castled=(M,c)=>{const k=kingSq(M,c),b=c==='w'?'1':'8';return!!k&&k[1]===b&&'abcgh'.includes(k[0])};
+function undevMinors(M,c){const b=c==='w'?'1':'8',home=c==='w'?['b1','c1','f1','g1']:['b8','c8','f8','g8'];return home.filter(q=>M[q]&&M[q].color===c&&'nb'.includes(M[q].type)&&q[1]===b)}
+const pieceAt=(M,q)=>`${PN[M[q].type]} ${q}`;
+/* How much worse, in pawns, for `me` going from eval a to eval b (both from White's view). */
+function lossCp(a,b,me){if(!a||!b)return 0;const s=me==='w'?1:-1;return(a.cp-b.cp)*s}
+function pawnsTxt(cp){const v=Math.abs(cp)/100;if(v>=20)return'rất nhiều';return v<0.75?'chưa tới 1 Tốt':v<1.25?'khoảng 1 Tốt':`khoảng ${String(Math.round(v*2)/2).replace('.',',')} Tốt`}
+/* Squares a moved piece newly controls that matter: the centre, the enemy king's ring, the weak f2/f7 square. */
+function controlSay(B,A,m){if(m.piece==='k')return'';const me=m.color,op=opp(me),was=new Set(m.piece==='p'?[]:attacks(B,m.from)),nw=attacks(A,m.to).filter(q=>!was.has(q));
+ const ctr=nw.filter(q=>CENTER.includes(q)&&!(A[q]&&A[q].color===me)),kr=new Set(ring(A,op)),near=nw.filter(q=>kr.has(q)&&!CENTER.includes(q)),out=[];
+ const weak=op==='b'?'f7':'f2';
+ if(ctr.length)out.push(`khống chế ô giữa ${joinVi(ctr)}`);
+ if(nw.includes(weak)&&A[weak]&&A[weak].type==='p'&&A[weak].color===op&&kingSq(A,op)===KSQ(op))out.push(`nhắm vào ${weak}, ô yếu nhất cạnh Vua ${colW(op)} (lúc đầu ván chỉ có Vua giữ ô này)`);
+ else if(near.length)out.push(`nhắm vào ${joinVi(near.slice(0,3))} ngay cạnh Vua ${colW(op)}`);
+ return out.join(', ')}
+/* Lines a move opens for the player's own long-range pieces (bishop diagonal, rook file, queen line). */
+function openSay(B,A,m){const me=m.color,out=[];
+ for(const s in A){const p=A[s];if(s===m.to||p.color!==me||!'brq'.includes(p.type)||!B[s]||B[s].type!==p.type)continue;
+  const was=new Set(attacks(B,s)),nw=attacks(A,s).filter(q=>!was.has(q));if(nw.length<2)continue;
+  const[f0,r0]=fr(s),g={};for(const q of nw){const[f,r]=fr(q),d=Math.sign(f-f0)+','+Math.sign(r-r0);(g[d]=g[d]||[]).push(q)}
+  const best=Object.values(g).sort((x,y)=>y.length-x.length)[0],far=best.sort((x,y)=>{const[a,b]=fr(x),[c,d]=fr(y);return Math.max(Math.abs(c-f0),Math.abs(d-r0))-Math.max(Math.abs(a-f0),Math.abs(b-r0))})[0];
+  const[ff,rr]=fr(far),kind=ff===f0?`cột ${s[0]}`:rr===r0?`hàng ${s[1]}`:`đường chéo ${s}–${far}`;out.push(`mở ${kind} cho ${PN[p.type]} ${s}`)}
+ return joinVi(out.slice(0,2))}
+/* One move of a line in words: "Đen Tốt d4→c3 (ăn Mã ở c3)". */
+function stepSay(fen,u,nm){const r=playUci(fen,u);if(!r)return'';const m=r.m,f=replyFacts(fen,u);
+ return`${nm(m.color)} ${mvName(m)}${f?' ('+f+')':''}`}
+/* Walk an engine line: as many plies as it takes for the material to settle (2 to 6, longer for a mate). */
+function lineSay(fen,pv,nm,max=6){if(!pv||!pv.length)return{steps:[],g:null};const g0=pvGain(fen,pv,8);
+ let n=Math.min(pv.length,g0&&g0.mate?10:g0&&Math.abs(g0.net)>=1?Math.max(2,Math.min(max,g0.moves*2)):Math.min(4,max));let g=g0&&g0.mate?g0:pvGain(fen,pv.slice(0,n),n);if(n>4&&!(g&&(g.mate||g.net>=1))){n=4;g=pvGain(fen,pv.slice(0,4),4)}const c=new Chess(fen),steps=[];
+ for(const u of pv.slice(0,n)){const f=c.fen(),s=stepSay(f,u,nm);if(!s)break;steps.push(s);c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'})}
+ return{steps,g}}
+function outcomeSay(g,who,whoOp){if(!g)return'';if(g.mate)return`${who} chiếu hết sau ${g.moves} nước`;
+ if(g.net>=1)return gainText(g,who);if(g.net<=-1)return gainText({...g,net:-g.net,got:g.lost,lost:g.got,promo:false},whoOp);return''}
+/* A null-move threat (getThreat) in words: who threatens what, and what it wins. fen = position before the threat side moves twice. */
+function thrSay(fen,T){if(!T||!T.u)return'';const nf=nullFen(fen),r=nf&&playUci(nf,T.u);if(!r)return'';
+ const g=T.gain,f=replyFacts(nf,T.u);if(T.kind!=='mate'&&!(g&&g.mate)&&!(g&&(g.net>=3||(g.net>=1&&(r.m.captured||r.m.san.includes('+'))))))return'';
+ if(T.kind==='mate')return`${mvName(r.m)} chiếu hết ngay`;
+ if(g&&g.mate)return`chiếu hết sau ${g.moves} nước, bắt đầu bằng ${mvName(r.m)}`;
+ if(g&&g.net>=1)return`${mvName(r.m)}${f?' ('+f+')':''}, lời ${g.net} điểm`;
+ return''}
+/* What a move does, most important first. o: {nm, T0: opponent threat before the move, T1: mover's threat after it, b: eval after, pv: line starting with this move}. */
+/* Did the move stop threat T (found at fen)? Returns how, or '' when the board does not show it was stopped. */
+function thrStopped(fen,fa,T,m){const st=playUci(fa,T.u),tg=T.target&&T.target.sq;
+ if(T.kind==='mate'||(T.gain&&T.gain.mate)){if(!st)return'Giờ nước đó không đi được nữa.';if(T.kind==='mate'&&!st.c.in_checkmate())return'Giờ nước đó không còn chiếu hết được.';return''}
+ if(!st)return`Sau ${mvName(m)}, nước đó không đi được nữa.`;
+ if(m.captured&&m.to===T.u.slice(0,2))return`Quân định tấn công đã bị ăn.`;
+ if(tg){if(m.from===tg)return`${PN[m.piece]} đã chạy khỏi ${tg}.`;
+  const A=pmap(new Chess(fa)),B0=pmap(new Chess(fen));if(A[tg]&&A[tg].color===m.color&&hanging(B0,m.color).some(x=>x.s===tg)&&!hanging(A,m.color).some(x=>x.s===tg))return`${PN[A[tg].type]} ${tg} giờ đã được bảo vệ.`}
+ return''}
+/* Enemy piece pinned or skewered by the piece on q: [front, behind] or null. */
+function pinOf(M,q){const p=M[q];if(!p||!'brq'.includes(p.type))return null;const[f0,r0]=fr(q);
+ for(const[a,b]of DIRS[p.type]){let f=f0+a,r=r0+b,hit=[];while(f>=0&&f<8&&r>=0&&r<8){const s=sqn(f,r);if(M[s]){hit.push(s);if(hit.length===2)break}f+=a;r+=b}
+  if(hit.length===2&&M[hit[0]].color!==p.color&&M[hit[1]].color!==p.color&&!'kp'.includes(M[hit[0]].type)){const x=M[hit[0]],y=M[hit[1]];if(y.type==='k'||VAL[y.type]>VAL[x.type])return[hit[0],hit[1]]}}
+ return null}
+function purpose(fen,u,o={}){
+ const r=playUci(fen,u);if(!r)return[];const m=r.m,c0=new Chess(fen),B=pmap(c0),A=pmap(r.c),me=m.color,op=opp(me),N=PN[m.piece],nm=o.nm||side,out=[];
+ const OPq=q=>`${PN[A[q].type]} ${colW(A[q].color)} ở ${q}`;
+ if(m.san.includes('#'))return['Chiếu hết: Vua đối phương không còn ô nào để chạy, ván cờ kết thúc.'];
+ if(c0.in_check()){const kq=kingSq(B,me),ch=attackers(B,kq,op);
+  out.push(m.piece==='k'?`Thoát chiếu bằng cách chạy Vua sang ${m.to}.`:m.captured&&ch.includes(m.to)?`Thoát chiếu bằng cách ăn luôn quân đang chiếu ở ${m.to}.`:`Thoát chiếu bằng cách đưa ${N} chen vào ${m.to}, chặn đường chiếu.`)}
+ if(m.captured){const C=PN[m.captured],re=attackers(A,m.to,op).filter(q=>A[q].type!=='k'||!attackers(A,m.to,me).length),rq=o.b&&o.b.pv&&o.b.pv[0]&&o.b.pv[0].slice(2,4)===m.to?playUci(r.c.fen(),o.b.pv[0]):null;
+  if(o.prev&&o.prev.captured&&o.prev.to===m.to)out.push(`Ăn lại ${C} ở ${m.to}, lấy lại ${PN[o.prev.captured]} vừa mất${re.length?'':`; ${colW(op)} không còn quân nào ăn lại được`}.`);
+  else if(!re.length)out.push(`${N} ăn ${C} ở ${m.to}, ${colW(op)} không có quân nào ăn lại được: lời ngay ${VAL[m.captured]} điểm.`);
+  else if(VAL[m.captured]>VAL[m.piece])out.push(`${N} (${VAL[m.piece]} điểm) ăn ${C} (${VAL[m.captured]} điểm) ở ${m.to}. Dù bị ăn lại vẫn lời ${VAL[m.captured]-VAL[m.piece]} điểm.`);
+  else if(VAL[m.captured]===VAL[m.piece])out.push(`Đổi ${N} lấy ${C} ở ${m.to}${rq?`, ${colW(op)} sẽ ăn lại bằng ${PN[rq.m.piece]} ${rq.m.from}`:''}.`);
+  else out.push(`${N} (${VAL[m.piece]} điểm) ăn ${C} (${VAL[m.captured]} điểm) ở ${m.to}, nhưng ${N} có thể bị ${pieceAt(A,re.sort((x,y)=>VAL[A[x].type]-VAL[A[y].type])[0])} ăn lại.`)}
+ if(m.promotion)out.push(`Tốt lên hàng cuối, phong thành ${PN[m.promotion]}.`);
+ if(m.san.includes('+')&&!m.san.includes('#'))out.push(`Chiếu Vua ${colW(op)}: đối thủ buộc phải đỡ chiếu ngay.`);
+ /* stopped the opponent's threat? */
+ if(o.T0&&o.T0.gain&&(o.T0.gain.mate||o.T0.gain.net>=1)){const t=thrSay(fen,o.T0),un=t&&o.b&&o.b.pv&&o.b.pv[0]===o.T0.u,st=t&&!un?thrStopped(fen,r.c.fen(),o.T0,m):'';if(un)out.push(`Chưa xử lý đòn dọa của ${nm(op).toLowerCase()}: ${t}.`);else if(st)out.push(`Chặn đòn: trước nước này ${nm(op)} dọa ${t}. ${st}`)}
+ /* threat the move creates (engine), else the plain attack it makes */
+ const t1=o.T1?thrSay(r.c.fen(),o.T1):'';
+ if(t1&&!m.san.includes('+'))out.push(/^chiếu hết sau/.test(t1)?`Tạo đòn dọa: nếu đối thủ không phản ứng, ${nm(me).toLowerCase()} ${t1}.`:`Tạo đòn dọa: nếu đối thủ không phản ứng, nước sau ${t1}.`);
+ else if(!o.T1&&m.piece!=='k'){const tg=attacks(A,m.to).filter(q=>A[q]&&A[q].color===op&&A[q].type!=='k'&&(VAL[A[q].type]>VAL[m.piece]||!attackers(A,q,op).length));
+  if(tg.length>=2||(tg.length&&m.san.includes('+')))out.push(`Đánh đôi: ${N} ${m.to} cùng lúc tấn công ${joinVi((m.san.includes('+')?['Vua']:[]).concat(tg.map(OPq)))}.`);
+  else if(tg.length)out.push(`${N} ${m.to} tấn công ${OPq(tg[0])}${!attackers(A,tg[0],op).length?' (không có quân nào bảo vệ)':''}.`)}
+ /* defends / escapes */
+ const hb=hanging(B,me),ha=new Set(hanging(A,me).map(x=>x.s));
+ const run=hb.find(x=>x.s===m.from);if(run&&!ha.has(m.to)&&!m.captured)out.push(`${N} ở ${m.from} đang bị ${pieceAt(B,attackers(B,m.from,op).sort((x,y)=>VAL[B[x].type]-VAL[B[y].type])[0])} tấn công, chạy sang ${m.to} là ô an toàn.`);
+ const sav=hb.find(x=>x.s!==m.from&&!ha.has(x.s)&&A[x.s]);if(sav){const at=attackers(B,sav.s,op);out.push(m.captured&&at.includes(m.to)?`Ăn luôn ${PN[m.captured]} ở ${m.to}, quân đang tấn công ${PN[sav.p.type]} ${sav.s}.`:`Bảo vệ ${PN[sav.p.type]} ${sav.s}, quân đang bị ${pieceAt(B,at[0])} nhắm vào.`)}
+ else if(m.piece!=='k'){const nd=attacks(A,m.to).find(q=>q!==m.to&&A[q]&&A[q].color===me&&A[q].type!=='k'&&attackers(A,q,op).length&&attackers(A,q,me).length>attackers(B,q,me).length);if(nd)out.push(`Giữ thêm ${pieceAt(A,nd)}, quân đang bị ${pieceAt(A,attackers(A,nd,op)[0])} nhắm vào.`)}
+ {const pn=pinOf(A,m.to);if(pn){const[x,y]=pn;out.push(A[y].type==='k'?`Ghim ${pieceAt(A,x)}: nó không được đi vì sau lưng là Vua ${colW(op)} ở ${y}.`:`Ghim ${pieceAt(A,x)} vào ${pieceAt(A,y)}: nếu ${PN[A[x].type]} đi chỗ khác thì ${PN[A[y].type]} phía sau bị ăn.`)}}
+ const left=hanging(A,me).filter(x=>x.s!==m.to&&!hb.some(y=>y.s===x.s));if(left.length&&!m.san.includes('+'))out.push(`Để hở ${PN[left[0].p.type]} ${left[0].s}: sau nước này nó bị ${pieceAt(A,attackers(A,left[0].s,op)[0])} tấn công${left[0].free?' mà không có quân nào bảo vệ':', mà quân tấn công rẻ hơn nó'}.`);
+ if(run&&ha.has(m.to)&&!m.captured)out.push(`${N} chạy sang ${m.to} nhưng ở đó vẫn bị tấn công.`);
+ /* castling, development, squares, lines */
+ if(/[kq]/.test(m.flags)){const sh=shield(A,m.to,me);out.push(`Nhập thành: Vua rời ${m.from} vào ${m.to}${sh?`, có ${sh} Tốt che phía trước`:''}; Xe ra ${m.flags.includes('k')?(me==='w'?'f1':'f8'):(me==='w'?'d1':'d8')}, sẵn sàng vào cột giữa.`)}
+ const ctl=controlSay(B,A,m),opn=openSay(B,A,m),back=me==='w'?'1':'8';
+ if(!/[kq]/.test(m.flags)){
+  const dev='nb'.includes(m.piece)&&m.from[1]===back;const bits=[ctl,opn].filter(Boolean);
+  if(dev)out.push(`Ra quân: ${N} rời ô xuất phát ${m.from} sang ${m.to}${bits.length?', '+joinVi(bits):''}.`);
+  else if(m.piece==='p'&&CENTER.includes(m.to))out.push(`Tốt chiếm ô giữa ${m.to}${bits.length?', '+joinVi(bits):''}.`);
+  else if(bits.length)out.push(cap1(`${m.piece==='p'?'Tốt':N} ${m.to} ${joinVi(bits)}.`))
+  const cs=c=>{const t=c.fen().split(' ');t[1]=me;t[3]='-';const d=new Chess();if(!d.load(t.join(' ')))return false;return d.moves({verbose:true}).some(x=>/[kq]/.test(x.flags))};
+  if(m.piece!=='k'&&!c0.in_check()&&!cs(c0)&&cs(r.c))out.push('Dọn xong đường giữa Vua và Xe: nước sau có thể nhập thành.')}
+ if(m.piece==='r'&&m.from[0]!==m.to[0]&&!/[kq]/.test(m.flags)){const f=m.to[0],own=pawnsOn(A,f,me),en=pawnsOn(A,f,op);
+  if(!own.length&&!en.length)out.push(`Xe vào cột ${f} không còn Tốt nào chắn (cột mở).`);else if(!own.length)out.push(`Xe vào cột ${f}, nhắm thẳng vào Tốt ${colW(op)} ${en[0]}.`)}
+ if('nb'.includes(m.piece)&&outpost(A,m.to,me))out.push(`${N} ${m.to} là ô "tiền đồn": không Tốt ${colW(op)} nào đuổi được.`);
+ if(m.piece==='p'&&passed(A,m.to,me)){const left=me==='w'?8-+m.to[1]:+m.to[1]-1;out.push(`Tốt ${m.to} là Tốt thông, còn ${left} ô nữa là phong Hậu.`)}
+ if(m.piece==='k'&&!/[kq]/.test(m.flags)&&!c0.in_check()){const big=Object.values(A).filter(p=>'qrbn'.includes(p.type)).length;if(big<=4)out.push('Cuối ván ít quân, Vua tiến lên để tham chiến.')}
+ /* what the engine line after this move wins */
+ if(o.pv&&o.pv[0]===u){const g=pvGain(fen,o.pv);if(g&&(g.mate||g.net>=1)&&!(m.captured&&g.net<=VAL[m.captured]&&!g.mate))out.push(`Theo biến máy: ${gainText(g,nm(me))}.`)}
+ return out}
+/* Concrete opening-principle problems with a move (only used when the engine also says it was not the best). */
+function openingNotes(R,k){const m=R.moves[k],fb=R.fens[k],fa=R.fens[k+1];if(moveNo(fb)>12)return[];
+ const B=pmap(new Chess(fb)),A=pmap(new Chess(fa)),me=m.color,op=opp(me),und=undevMinors(A,me),home=joinVi(und.map(q=>pieceAt(A,q))),out=[];
+ if(m.piece==='q'&&!m.captured&&und.length>=2){const c=new Chess(fa),ch=c.moves({verbose:true}).filter(x=>'pnb'.includes(x.piece)&&!x.captured).filter(x=>{const d=new Chess(fa);d.move(x);const M=pmap(d);return attacks(M,x.to).includes(m.to)&&!hanging(M,op).some(h=>h.s===x.to)});
+  out.push(`Hậu ra sớm khi ${home} còn ở nhà.${ch.length?` ${cap1(colW(op))} có thể vừa ra quân vừa đuổi Hậu, ví dụ ${joinVi(ch.slice(0,2).map(mvName))}, mỗi lần Hậu phải chạy là mất một nước.`:''}`)}
+ const prev=R.moves.slice(0,k).filter(x=>x.color===me).at(-1),again=prev&&prev.to===m.from&&!prev.captured;
+ if(again&&m.piece!=='q'&&!m.captured&&und.length>=2&&!hanging(B,me).some(x=>x.s===m.from))out.push(`Đi ${PN[m.piece]} lần nữa trong khi ${home} chưa ra. Đầu ván mỗi nước nên đưa thêm một quân mới vào trận.`);
+ if(m.piece==='p'&&!m.captured&&'abgh'.includes(m.from[0])&&und.length>=2&&!replyFacts(fb,uciOf(m))){const fian=m.from[0]==='g'&&Math.abs(+m.to[1]-+m.from[1])===1&&B[me==='w'?'f1':'f8']&&B[me==='w'?'f1':'f8'].type==='b';
+  if(!fian)out.push(`Tốt ${m.from}→${m.to} không giúp ra quân, trong khi ${home} vẫn chưa ra.`)}
+ if(m.piece==='p'&&m.from[0]==='f'&&!castled(A,me)&&kingSq(A,me)===KSQ(me))out.push(`Tốt f đi lên làm hở đường chéo ${me==='w'?'e1–h4':'e8–h5'} dẫn thẳng tới Vua còn ở ${KSQ(me)}.`);
+ if('nbq'.includes(m.piece)){const blk=me==='w'?{d3:'d2',e3:'e2'}:{d6:'d7',e6:'e7'},ps=blk[m.to];if(ps&&A[ps]&&A[ps].type==='p'&&A[ps].color===me)out.push(`${PN[m.piece]} đứng ở ${m.to} chắn Tốt ${ps}: Tốt không tiến được nên ${ps[0]==='d'?'Tượng '+(me==='w'?'c1':'c8'):'Tượng '+(me==='w'?'f1':'f8')} khó ra.`)}
+ if(m.piece==='k'&&!/[kq]/.test(m.flags)&&m.from===KSQ(me)&&/[KQkq]/.test(fb.split(' ')[2]))out.push('Đi Vua khi chưa nhập thành: mất quyền nhập thành, Vua kẹt ở giữa bàn.');
+ return out}
+function devLine(fen){const M=pmap(new Chess(fen)),d=c=>`${side(c)} ra ${4-undevMinors(M,c).length}/4 quân nhẹ, ${castled(M,c)?'đã':'chưa'} nhập thành`;return`${d('w')}; ${d('b')}.`}
+/* Why the played move is worse than the best one, from what each move leaves on the board. */
+function compareSay(fb,u,best,nm,refu){const p=playUci(fb,u),q=playUci(fb,best);if(!p||!q)return[];const me=p.m.color,op=opp(me),P=pmap(p.c),Q=pmap(q.c),out=[];
+ const ctr=M=>{const s=new Set();for(const x in M)if(M[x].color===me)for(const y of attacks(M,x))if(CENTER.includes(y))s.add(y);return s},cp=ctr(P),cq=ctr(Q),more=[...cq].filter(x=>!cp.has(x));
+ const hp=new Set(hanging(P,me).map(x=>x.s)),lose=hanging(P,me).filter(x=>!hanging(Q,me).some(y=>y.s===x.s)&&x.s!==p.m.to);
+ if(refu){const rp=playUci(p.c.fen(),refu),nf=nullFen(fb);if(rp&&rp.m.to!==p.m.to&&nf&&playUci(nf,refu)){const ok=playUci(q.c.fen(),refu);
+   if(!ok)out.push(`Sau ${mvName(q.m)}, ${colW(op)} không còn nước ${mvName(rp.m)} như trong ván.`);
+   else if(!rp.m.captured&&attacks(Q,q.m.to).includes(rp.m.to))out.push(`${mvName(q.m)} canh ô ${rp.m.to}, nên ${colW(op)} khó đi ${mvName(rp.m)} như trong ván.`)}}
+ if(lose.length)out.push(`${mvName(p.m)} để ${PN[lose[0].p.type]} ${lose[0].s} bị tấn công${lose[0].free?' mà không có quân bảo vệ':''}; ${mvName(q.m)} thì không.`);
+ if(more.length)out.push(`So với nước trong ván, ${mvName(q.m)} khống chế thêm ô giữa ${joinVi(more)}.`);
+ if(castled(Q,me)&&!castled(P,me))out.push(`${mvName(q.m)} đưa Vua vào nơi an toàn.`);
+ const tq=attacks(Q,q.m.to).filter(x=>Q[x]&&Q[x].color===op&&Q[x].type!=='k'&&(VAL[Q[x].type]>VAL[q.m.piece]||!attackers(Q,x,op).length));
+ if(tq.length&&!q.m.captured)out.push(`${mvName(q.m)} tấn công ${PN[Q[tq[0]].type]} ${tq[0]}, đối thủ phải lo chạy, mất nhịp.`);
+ return out}
+/* Full explanation for move k of R: {lead (html), does[], why{steps,out}, better{name,does[],steps,out}, notes[], dev}. */
+function explain(R,k,g,nm){
+ const m=R.moves[k],fb=R.fens[k],fa=R.fens[k+1],a=R.evals[k],b=R.evals[k+1],me=m.color,op=opp(me),u=uciOf(m);
+ const T0=S.thr[fb],T1=S.thr[fa],prev=k>0?R.moves[k-1]:null,res={does:purpose(fb,u,{nm,T0,T1,b,prev,pv:a&&a.pv&&a.pv[0]===u?a.pv:null}),notes:[],why:null,better:null,lead:''};
+ const bad=['inac','mist','blun','miss'].includes(g.key),ME=nm(me),OP=nm(op);
+ if(moveNo(fb)<=12)res.dev=devLine(fa);
+ if(bad)res.notes=openingNotes(R,k);
+ if(bad&&b&&b.pv&&b.pv.length){const L=lineSay(fa,b.pv,nm);const loss=lossCp(a,b,me);let out=outcomeSay(L.g,OP,ME);
+  if(!out)out=`không mất quân ngay, nhưng máy chấm thế cờ của ${ME.toLowerCase()} kém đi ${pawnsTxt(loss)} so với nước tốt nhất`;
+  res.why={steps:L.steps,out}}
+ if(a&&a.best&&a.best!==u&&g.key!=='lost'){const L=lineSay(fb,a.pv||[a.best],nm,4),bm=playUci(fb,a.best);
+  res.better={name:bm?mvName(bm.m):a.best,does:purpose(fb,a.best,{nm,T0,prev,pv:a.pv}).filter(x=>!/^Theo biến máy/.test(x)).slice(0,2),steps:L.steps,out:L.g&&(L.g.mate||L.g.net>=1)?outcomeSay(L.g,ME,OP):'',cmp:bad?compareSay(fb,u,a.best,nm,b&&b.best):[]}}
+ /* lead sentence */
+ if(g.key==='lost'){res.lead=`Thế cờ đã thua từ trước: ${OP.toLowerCase()} chiếu hết được trong ${Math.abs(a.mate)} nước, dù đi thế nào.`}
+ else if(bad){const rr=b&&b.best&&playUci(fa,b.best),G=b&&b.pv?lineSay(fa,b.pv,nm).g:null,tw=T0&&b&&T0.u===b.best?thrSay(fb,T0):'';
+  if(b&&b.mate!=null&&(b.mate>0)!==(me==='w'))res.lead=`Sai vì sau nước này ${OP.toLowerCase()} chiếu hết được trong ${Math.abs(b.mate)} nước, bắt đầu bằng <b>${esc(mvName(rr.m))}</b>.`;
+  else if(a&&a.mate!=null&&(a.mate>0)===(me==='w'))res.lead=`Bỏ lỡ chiếu hết: ${ME.toLowerCase()} có thể chiếu hết trong ${Math.abs(a.mate)} nước, bắt đầu bằng <b>${esc(res.better?res.better.name:'')}</b>.`;
+  else if(G&&G.net>=1&&rr&&tw){res.does=res.does.filter(x=>!/^Chưa xử lý/.test(x));res.lead=`Sai vì chưa xử lý đòn dọa của ${OP.toLowerCase()}: ${esc(tw)}. Và ${OP.toLowerCase()} đi đúng nước đó, theo biến máy ${esc(gainText(G,OP.toLowerCase()))}.`}
+  else if(G&&G.net>=1&&rr)res.lead=`Sai vì ${OP.toLowerCase()} đáp <b>${esc(mvName(rr.m))}</b>${replyFacts(fa,b.best)?' ('+esc(replyFacts(fa,b.best))+')':''}, và theo biến máy ${esc(gainText(G,OP.toLowerCase()))}.`;
+  else{const BG=a&&a.pv&&res.better?lineSay(fb,a.pv,nm,4).g:null;
+   if(BG&&BG.net>=1&&res.better)res.lead=`Bỏ lỡ cơ hội: đi <b>${esc(res.better.name)}</b> thì theo biến máy ${esc(gainText(BG,ME.toLowerCase()))}.`;
+   else if(rr){const f=replyFacts(fa,b.best);res.lead=`${g.key==='inac'?'Chưa tốt':'Sai'}: không mất quân ngay, nhưng ${OP.toLowerCase()} đáp <b>${esc(mvName(rr.m))}</b>${f?' ('+esc(f)+')':''} và thế cờ của ${ME.toLowerCase()} kém đi ${pawnsTxt(lossCp(a,b,me))} so với nước tốt nhất.`}}
+  if(!res.lead)res.lead=`Máy tính thấy ${res.better?'<b>'+esc(res.better.name)+'</b>':'nước khác'} tốt hơn.`}
+ else{const d=res.does[0]||'';
+  const BG=(g.key==='great'||g.key==='brill')&&a&&a.pv&&a.pv[0]===u?lineSay(fb,a.pv,nm).g:null,gw=BG&&(BG.mate||BG.net>=1)?` Theo biến máy, ${gainText(BG,ME.toLowerCase())}.`:'';
+  res.lead=g.key==='great'&&prev?`Trừng phạt nước ${esc(prev.san)} của ${OP.toLowerCase()}. ${esc(d)}${esc(gw)}`:g.key==='brill'?`Thí ${PN[m.piece]} đúng lúc. ${esc(d)}${esc(gw)}`:esc(d||`${PN[m.piece]} ${m.from}→${m.to}.`);
+  res.does=res.does.slice(1);if(gw)res.does=res.does.filter(x=>!/^Theo biến máy/.test(x))}
+ return res}
+function explainHtml(X,col){
+ let h=`<div class="bub" style="border-left-color:${col}">${X.lead}</div>`;
+ if(X.does.length)h+=`<div class="xs"><p class="xh">Nước này làm gì</p><ul>${X.does.slice(0,4).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+ if(X.notes.length)h+=`<div class="xs warn"><p class="xh">Khai cuộc chưa chuẩn</p><ul>${X.notes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`;
+ if(X.why&&X.why.steps.length)h+=`<div class="xs bad"><p class="xh">Đối thủ trừng phạt thế nào</p><ol>${X.why.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p class="xo">Kết quả: ${esc(X.why.out)}.</p></div>`;
+ if(X.better){const B=X.better;h+=`<div class="xs good"><p class="xh">Nên đi: ${esc(B.name)}</p>${B.does.length||B.cmp.length?`<ul>${B.does.concat(B.cmp).slice(0,4).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${B.steps.length>1?`<p class="xo">Diễn biến theo máy: ${esc(B.steps.join(' → '))}${B.out?'. Kết quả: '+esc(B.out):''}.</p>`:''}</div>`}
+ if(X.dev)h+=`<p class="muted xd">${esc(X.dev)}</p>`;
+ return h}
 /* ---------- evaluation helpers ---------- */
 const wp=cp=>50+50*(2/(1+Math.exp(-0.00368208*cp))-1);
 const wpFor=(e,c)=>c==='w'?wp(e.cp):100-wp(e.cp);
@@ -614,20 +789,10 @@ function coach0(){
  const tab=S.tab||'exp';
  let h=`<div class="vd"><i class="ic" style="background:${col}">${LB[g.key][2]}</i><div><div class="mv">${num}${esc(m.san)}</div><div class="lb" style="color:${col}">${LB[g.key][0]}<span class="who">${who}</span></div></div></div>`;
  if(tab==='exp'){
-  let say='',wk=-1;
-  if(g.key==='lost'){let wd=-1;for(let j=0;j<k;j++){if(R.moves[j].color!==me)continue;const gj=grade(R,j);if(gj&&['inac','mist','blun'].includes(gj.key)&&gj.drop>wd){wd=gj.drop;wk=j}}
-   say=`Ván đã thua từ trước: ${op1} chiếu hết được trong ${Math.abs(a.mate)} nước, dù đi thế nào.`}
-  else if(bad){const rS=rr?'<b>'+esc(mvName(rr.m))+'</b>':'';
-   if(b.mate!=null&&(b.mate>0)!==(me==='w'))say=`Sau nước này, ${op1} chiếu hết được trong ${Math.abs(b.mate)} nước, bắt đầu bằng ${rS}.`;
-   else if(a.mate!=null&&(a.mate>0)===(me==='w'))say=`Bỏ lỡ cơ hội chiếu hết bằng <b>${esc(best?mvName(playUci(fb,best).m):bSan)}</b>.`;
-   else if(rr&&rr.m.captured){const free=!attackers(pmap(rr.c),rr.m.to,me).length;say=`${OP} sẽ ăn ${PN[rr.m.captured]} ở ${rr.m.to} bằng ${rS}${free?', và không ăn lại được':''}.`}
-   else if(rr){const rf=replyFacts(fa,reply);if(rf)say=`${OP} sẽ đáp ${rS}: ${esc(rf)}.`}
-   if(!say){const gt=gainText(pvGain(fa,b.pv),OP);if(gt)say=`Sau nước này, theo biến máy tính, ${esc(gt)}. Bấm "Đối thủ trừng phạt" để xem từng nước.`}
-   if(!say){const bb=best&&playUci(fb,best);if(bb&&bb.m.captured)say=`Bỏ lỡ cơ hội ăn ${PN[bb.m.captured]} ở ${bb.m.to} bằng <b>${esc(mvName(bb.m))}</b>.`}
-   if(!say){const bb=best&&playUci(fb,best),gt=bb&&gainText(pvGain(fb,a.pv),nmC(me));if(gt)say=`Bỏ lỡ: nếu đi <b>${esc(mvName(bb.m))}</b> thì theo biến máy tính, ${esc(gt)}.`}
-   if(!say){const bb=best&&playUci(fb,best);say=`${F[0]?esc(F[0].replace(/\.$/,''))+', nhưng ':''}${F[0]?'m':'M'}áy tính thấy ${bb?'<b>'+esc(mvName(bb.m))+'</b>':'nước khác'} tốt hơn. Bấm "Đối thủ trừng phạt" để xem ${OP.toLowerCase()==='máy'?'máy':'đối thủ'} tận dụng thế nào.`}}
-  else say=g.key==='brill'||g.key==='great'?HEAD[g.key]:(F[0]?esc(F[0]):HEAD[g.key]);
-  h+=`<div class="bub" style="border-left-color:${col}">${say}</div><div class="acts">`;
+  {const want=[fb,fa].filter(f=>!(f in S.thr));if(want.length&&E.ready)Promise.all(want.map(getThreat)).then(()=>{if(cur()===R&&R.view===k+1&&(S.tab||'exp')==='exp'&&!S.peek)refresh()})}
+  let wk=-1;
+  if(g.key==='lost'){let wd=-1;for(let j=0;j<k;j++){if(R.moves[j].color!==me)continue;const gj=grade(R,j);if(gj&&['inac','mist','blun'].includes(gj.key)&&gj.drop>wd){wd=gj.drop;wk=j}}}
+  h+=explainHtml(explain(R,k,g,nmC),col)+'<div class="acts">';
   if(wk>=0){const wm=R.moves[wk];h+=`<button class="chip" data-goto="${wk+1}"><i style="background:var(--blun)">?</i>Sai lầm thật sự: ${moveNo(R.fens[wk])}${wm.color==='w'?'. ':'… '}${esc(wm.san)}</button>`}
   if(best&&g.key!=='lost')h+=`<button class="chip" data-tab="best"><i style="background:var(--best)">★</i>${good?'Xem diễn biến tiếp':'Nước tốt nhất: <b>'+esc(best?mvName(playUci(fb,best).m):bSan)+'</b>'}</button>`;
   if(bad&&rr)h+=`<button class="chip" data-tab="punish"><i style="background:var(--blun)">!</i>Đối thủ trừng phạt</button>`;
@@ -635,8 +800,7 @@ function coach0(){
   const words=e=>{if(e.over)return e.cp?nmC(e.cp>0?'w':'b')+' thắng':'Hòa';const w=e.cp>0?'w':'b',n=nmC(w),v=Math.abs(e.cp);
    if(e.mate!=null)return n+' có thể chiếu hết';return v<60?'Cân bằng':v<150?n+' nhỉnh hơn một chút':v<350?n+' đang hơn':v<700?n+' hơn rõ rệt':n+' gần như thắng'};
   const meter=(l,e)=>`<div class="mt"><span>${l}</span><div class="mbar"><i style="width:${wp(e.cp).toFixed(0)}%"></i></div><b>${esc(words(e))}</b></div>`;
-  const rest=F.filter(x=>esc(x)!==say);
-  h+=`<details class="more"${S.more?' open':''}><summary>Chi tiết</summary>${rest.length?`<ul>${rest.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}<div class="meters">${meter('Trước',a)}${meter('Sau',b)}</div>${SAMPLE_FN?'<button class="btn sm" id="bAsk">Hỏi Claude giải thích kỹ hơn</button>':''}</details><div id="ai"></div>`;
+  h+=`<details class="more"${S.more?' open':''}><summary>Chi tiết</summary><div class="meters">${meter('Trước',a)}${meter('Sau',b)}</div>${SAMPLE_FN?'<button class="btn sm" id="bAsk">Hỏi Claude giải thích kỹ hơn</button>':''}</details><div id="ai"></div>`;
  }else{
   const L=S.line,steps=L?lineSteps(L):[],i=L?L.i:0;
   h=`<button class="back" data-tab="exp">‹ Quay lại</button><p class="lt">${tab==='punish'?'Đối thủ trừng phạt':good?'Diễn biến tiếp':'Nước tốt nhất: '+esc(best?mvName(playUci(fb,best).m):bSan)}</p>`;
@@ -656,7 +820,7 @@ function coach0(){
  const ask=$('bAsk');if(ask)ask.onclick=()=>{$('ai').dataset.k=k;askClaude(R,k,g,F)};
 }
 /* ---------- learning helpers: plain-language danger + what to do ---------- */
-function nullFen(fen){const t=fen.split(' ');t[1]=t[1]==='w'?'b':'w';t[3]='-';const c=new Chess();return c.load(t.join(' '))&&!c.in_check()?c.fen():null}
+function nullFen(fen){const c0=new Chess();if(!c0.load(fen)||c0.in_check())return null;const t=fen.split(' ');t[1]=t[1]==='w'?'b':'w';t[3]='-';const c=new Chess();return c.load(t.join(' '))&&!c.in_check()?c.fen():null}
 S.thr={};
 function getThreat(fen){if(fen in S.thr)return Promise.resolve(S.thr[fen]);const nf=nullFen(fen);if(!nf){S.thr[fen]=null;return Promise.resolve(null)}
  if(S.thrP&&S.thrP.fen===fen)return S.thrP.p;
